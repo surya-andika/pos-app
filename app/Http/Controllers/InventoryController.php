@@ -21,8 +21,10 @@ class InventoryController extends Controller
     {
         $products = Product::query()
             ->when($request->filled('q'), fn ($q) =>
-                $q->where('name', 'like', '%' . $request->string('q') . '%')
-                  ->orWhere('sku', 'like', '%' . $request->string('q') . '%')
+                $q->where(fn ($sub) => $sub
+                    ->where('name', 'like', '%' . $request->string('q') . '%')
+                    ->orWhere('sku', 'like', '%' . $request->string('q') . '%')
+                )
             )
             ->when($request->filled('category'), fn ($q) =>
                 $q->where('category', $request->string('category'))

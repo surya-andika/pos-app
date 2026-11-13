@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\Route;
 // ===================== AUTENTIKASI =====================
 Route::middleware('guest')->group(function () {
     Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
-    Route::post('/login', [AuthController::class, 'login']);
+    Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:5,1');
 });
 Route::post('/logout', [AuthController::class, 'logout'])->middleware('auth')->name('logout');
 
@@ -25,9 +25,12 @@ Route::middleware('auth')->group(function () {
     Route::post('/pos/checkout', [PosController::class, 'store'])->name('pos.checkout');
     Route::patch('/pos/queue/{transaction}/complete', [PosController::class, 'complete'])->name('pos.complete');
 
-    // --- Edit Nota (kasir & admin boleh edit, tapi bisa dibatasi hanya admin di sini) ---
+    // --- Edit Nota ---
     Route::get('/pos/transactions/{transaction}/edit', [PosController::class, 'edit'])->name('pos.edit');
     Route::put('/pos/transactions/{transaction}', [PosController::class, 'update'])->name('pos.update');
+
+    // --- Cetak Struk (halaman tersendiri tanpa layout app) ---
+    Route::get('/pos/transactions/{transaction}/print', [PosController::class, 'printReceipt'])->name('pos.print');
 
     // --- Admin only ---
     Route::middleware('admin')->group(function () {
@@ -57,7 +60,7 @@ Route::middleware('auth')->group(function () {
             Route::get('/search', [CustomerController::class, 'search'])->name('search');
             Route::get('/{customer}', [CustomerController::class, 'show'])->name('show');
             Route::put('/{customer}', [CustomerController::class, 'update'])->name('update');
-            Route::delete('/{customer}', [CustomerController::class, 'destroy'])->name('destroy'); // FIX: tambah route hapus
+            Route::delete('/{customer}', [CustomerController::class, 'destroy'])->name('destroy');
             Route::post('/{customer}/pay-all', [DebtController::class, 'payAll'])->name('pay-all');
         });
 

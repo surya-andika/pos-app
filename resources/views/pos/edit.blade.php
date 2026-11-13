@@ -37,15 +37,15 @@
                     <h3 class="font-bold text-slate-800 dark:text-white mb-3 text-sm">Tambah / Ganti Produk</h3>
                     <div class="grid grid-cols-2 gap-2 max-h-64 overflow-y-auto">
                         @foreach ($products as $product)
-                        <button @click="addItem({{ json_encode([
-                            'id'       => $product->id,
-                            'name'     => $product->name,
-                            'price'    => (float) $product->price,
-                            'unit'     => $product->unit,
-                            'unitType' => $product->unit_type,
-                            'stock'    => (float) $product->stock,
-                        ]) }})"
-                                x-show="search === '' || '{{ strtolower($product->name) }}'.includes(search.toLowerCase())"
+                        <button @click="addItem({
+                                    id: {{ $product->id }},
+                                    name: {{ json_encode($product->name) }},
+                                    price: {{ (float) $product->price }},
+                                    unit: {{ json_encode($product->unit) }},
+                                    unitType: {{ json_encode($product->unit_type) }},
+                                    stock: {{ (float) $product->stock }}
+                                })"
+                                x-show="search === '' || {{ json_encode(strtolower($product->name)) }}.includes(search.toLowerCase())"
                                 class="text-left p-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-900/20 transition-all">
                             <p class="font-bold text-xs text-slate-800 dark:text-white truncate">{{ $product->name }}</p>
                             <p class="text-[10px] text-slate-400 font-semibold mt-0.5">
@@ -59,7 +59,7 @@
                     </div>
                 </div>
 
-                {{-- Item yang ada di nota saat ini --}}
+                {{-- Item dalam nota --}}
                 <div class="bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700 rounded-[24px] p-4 shadow-sm">
                     <h3 class="font-bold text-slate-800 dark:text-white mb-3 text-sm">Item dalam Nota</h3>
                     <template x-for="item in items" :key="item.id">
@@ -89,7 +89,8 @@
             <div class="flex flex-col gap-4">
 
                 {{-- Pelanggan --}}
-                <div class="bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700 rounded-[24px] p-4 shadow-sm" x-data="{ open: false, suggestions: [] }">
+                <div class="bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700 rounded-[24px] p-4 shadow-sm"
+                     x-data="{ open: false, suggestions: [] }">
                     <h3 class="font-bold text-slate-800 dark:text-white mb-3 text-sm">Pelanggan</h3>
                     <input type="text" x-model="customerName"
                            @input.debounce.300ms="customerId = null; searchCustomer($event.target.value, suggestions, () => open = suggestions.length > 0)"
@@ -97,7 +98,8 @@
                            @blur.debounce.200ms="open = false"
                            placeholder="Nama pelanggan (opsional)"
                            class="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-semibold dark:text-white focus:outline-none focus:border-indigo-500">
-                    <div x-show="open" x-cloak class="mt-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow-lg overflow-hidden z-20 relative">
+                    <div x-show="open" x-cloak
+                         class="mt-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow-lg overflow-hidden z-20 relative">
                         <template x-for="s in suggestions" :key="s.id">
                             <div @click="customerName = s.name; customerId = s.id; open = false"
                                  class="px-3 py-2 hover:bg-indigo-50 dark:hover:bg-slate-700 cursor-pointer">
@@ -106,7 +108,7 @@
                             </div>
                         </template>
                     </div>
-                    <p x-show="customerId" class="text-[10px] text-indigo-500 font-bold mt-1">✓ Terikat ke akun pelanggan terdaftar</p>
+                    <p x-show="customerId" x-cloak class="text-[10px] text-indigo-500 font-bold mt-1">✓ Terikat ke akun pelanggan terdaftar</p>
                 </div>
 
                 {{-- Pembayaran --}}
@@ -115,7 +117,8 @@
 
                     <div class="mb-3">
                         <label class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1 block">Metode</label>
-                        <select x-model="paymentMethod" class="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-semibold dark:text-white focus:outline-none focus:border-indigo-500">
+                        <select x-model="paymentMethod"
+                                class="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-semibold dark:text-white focus:outline-none focus:border-indigo-500">
                             <option value="cash">Cash</option>
                             <option value="qris">QRIS</option>
                             <option value="transfer">Transfer</option>
@@ -123,14 +126,14 @@
                         </select>
                     </div>
 
-                    {{-- FIX: Input paid amount dengan format titik otomatis --}}
                     <div class="mb-3">
-                        <label class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1 block">Jumlah Dibayar (Rp)</label>
+                        <label class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1 block">Jumlah Dibayar</label>
                         <div class="relative">
                             <span class="absolute left-3 top-1/2 -translate-y-1/2 text-sm font-bold text-slate-400">Rp</span>
                             <input type="text" x-model="paidAmountDisplay"
                                    @input="onPaidInput($event)"
                                    @focus="$event.target.select()"
+                                   inputmode="numeric"
                                    placeholder="0"
                                    class="w-full pl-9 pr-3 py-2.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-bold dark:text-white focus:outline-none focus:border-indigo-500">
                         </div>
@@ -162,7 +165,7 @@
                         <span class="text-slate-400 font-semibold">Kembalian</span>
                         <span class="font-bold text-emerald-500" x-text="'Rp ' + formatRupiah(paidAmount - total)"></span>
                     </div>
-                    <div x-show="paidAmount < total && paidAmount > 0" class="flex justify-between text-sm mt-1">
+                    <div x-show="paidAmount > 0 && paidAmount < total" class="flex justify-between text-sm mt-1">
                         <span class="text-amber-500 font-semibold">Kurang Bayar</span>
                         <span class="font-bold text-amber-500" x-text="'Rp ' + formatRupiah(total - paidAmount)"></span>
                     </div>
@@ -181,145 +184,182 @@
             </div>
         </div>
     </div>
+
+    {{--
+        FIX: Semua data PHP diletakkan di sini sebagai data-attribute HTML.
+        Ini menghindari konflik kurung kurawal Blade vs JS di dalam tag <script>.
+    --}}
+    @php
+        $initialItems = $transaction->items->map(function ($i) {
+            return [
+                'id'        => $i->product_id,
+                'name'      => $i->product_name,
+                'price'     => (float) $i->price,
+                'unit'      => $i->unit,
+                'unit_type' => 'integer',
+                'stock'     => 9999,
+                'qty'       => (float) $i->quantity,
+            ];
+        })->values()->toArray();
+    @endphp
+
+    <div id="edit-initial-data"
+         style="display:none"
+         data-items="{{ json_encode($initialItems) }}"
+         data-customer-name="{{ $transaction->customer_name ?? '' }}"
+         data-customer-id="{{ json_encode($transaction->customer_id) }}"
+         data-payment-method="{{ $transaction->payment_method }}"
+         data-paid-amount="{{ (float) $transaction->paid_amount }}"
+         data-paid-amount-display="{{ number_format((float) $transaction->paid_amount, 0, ',', '.') }}"
+         data-note="{{ $transaction->note ?? '' }}">
+    </div>
 </main>
 @endsection
 
 @push('scripts')
 <script>
-const CSRF = document.querySelector('meta[name="csrf-token"]').content;
-const UPDATE_URL = '{{ route("pos.update", $transaction) }}';
-const REDIRECT_URL = '{{ route("report.show", $transaction) }}';
+(function () {
+    const CSRF       = document.querySelector('meta[name="csrf-token"]').content;
+    const UPDATE_URL = '{{ route("pos.update", $transaction) }}';
+    const REDIRECT   = '{{ route("report.show", $transaction) }}';
 
-// Data awal dari transaksi yang sedang diedit
-const INITIAL_ITEMS = @json($transaction->items->map(fn($i) => [
-    'id'        => $i->product_id,
-    'name'      => $i->product_name,
-    'price'     => (float) $i->price,
-    'unit'      => $i->unit,
-    'unit_type' => 'integer', // akan diupdate dari produk jika ada
-    'stock'     => 999, // placeholder; validasi stok ada di backend
-    'qty'       => (float) $i->quantity,
-]));
+    /*
+     * FIX: Bangun INITIAL_ITEMS di PHP sebelum render,
+     * simpan ke data-attribute hidden agar tidak ada konflik
+     * antara kurung kurawal PHP/Blade dengan JS di dalam <script>.
+     */
+    const INITIAL_ITEMS = JSON.parse(
+        document.getElementById('edit-initial-data').dataset.items
+    );
 
-document.addEventListener('alpine:init', () => {
-    Alpine.data('editNota', () => ({
-        items:          JSON.parse(JSON.stringify(INITIAL_ITEMS)),
-        search:         '',
-        customerName:   '{{ $transaction->customer_name ?? "" }}',
-        customerId:     {{ $transaction->customer_id ?? 'null' }},
-        paymentMethod:  '{{ $transaction->payment_method }}',
-        paidAmount:     {{ (float) $transaction->paid_amount }},
-        paidAmountDisplay: '{{ number_format((float) $transaction->paid_amount, 0, ",", ".") }}',
-        note:           '{{ $transaction->note ?? "" }}',
-        processing:     false,
-        taxRate:        0.11,
+    const INIT_CUSTOMER_ID = JSON.parse(
+        document.getElementById('edit-initial-data').dataset.customerId
+    );
 
-        get subtotal() { return this.items.reduce((s, i) => s + i.price * i.qty, 0); },
-        get tax()      { return this.subtotal * this.taxRate; },
-        get total()    { return this.subtotal + this.tax; },
+    document.addEventListener('alpine:init', () => {
+        Alpine.data('editNota', () => ({
+            items:             JSON.parse(JSON.stringify(INITIAL_ITEMS)),
+            search:            '',
+            customerName:      document.getElementById('edit-initial-data').dataset.customerName,
+            customerId:        INIT_CUSTOMER_ID,
+            paymentMethod:     document.getElementById('edit-initial-data').dataset.paymentMethod,
+            paidAmount:        parseFloat(document.getElementById('edit-initial-data').dataset.paidAmount),
+            paidAmountDisplay: document.getElementById('edit-initial-data').dataset.paidAmountDisplay,
+            note:              document.getElementById('edit-initial-data').dataset.note,
+            processing:        false,
+            taxRate:           0.11,
 
-        formatRupiah(n) { return new Intl.NumberFormat('id-ID').format(Math.round(Number(n) || 0)); },
-        formatQty(q)    { return parseFloat(Number(q).toFixed(3)).toString(); },
-        clean(n)        { return Math.round((Number(n) + Number.EPSILON) * 1000) / 1000; },
+            get subtotal() { return this.items.reduce((s, i) => s + i.price * i.qty, 0); },
+            get tax()      { return Math.round(this.subtotal * this.taxRate * 100) / 100; },
+            get total()    { return Math.round((this.subtotal + this.tax) * 100) / 100; },
 
-        // FIX: Format input paid amount dengan titik pemisah ribuan otomatis
-        onPaidInput(e) {
-            // Ambil angka saja
-            let raw = e.target.value.replace(/\D/g, '');
-            if (raw === '') { this.paidAmount = 0; this.paidAmountDisplay = ''; return; }
-            let num = parseInt(raw, 10);
-            this.paidAmount = num;
-            // Format dengan titik pemisah ribuan
-            this.paidAmountDisplay = new Intl.NumberFormat('id-ID').format(num);
-            // Kembalikan cursor ke akhir
-            this.$nextTick(() => {
-                e.target.setSelectionRange(e.target.value.length, e.target.value.length);
-            });
-        },
+            formatRupiah(n) {
+                return new Intl.NumberFormat('id-ID').format(Math.round(Number(n) || 0));
+            },
+            formatQty(q) {
+                return parseFloat(Number(q).toFixed(3)).toString();
+            },
+            clean(n) {
+                return Math.round((Number(n) + Number.EPSILON) * 1000) / 1000;
+            },
 
-        addItem(data) {
-            const id = parseInt(data.id);
-            const found = this.items.find(i => i.id === id);
-            const step = data.unitType === 'decimal' ? 0.5 : 1;
-            if (found) {
-                found.qty = this.clean(found.qty + step);
-            } else {
-                this.items.push({
-                    id,
-                    name: data.name,
-                    price: parseFloat(data.price),
-                    unit: data.unit,
-                    unit_type: data.unitType,
-                    stock: parseFloat(data.stock),
-                    qty: data.unitType === 'decimal' ? 0.5 : 1,
+            onPaidInput(e) {
+                const raw = e.target.value.replace(/\D/g, '');
+                if (!raw) { this.paidAmount = 0; this.paidAmountDisplay = ''; return; }
+                const num = parseInt(raw, 10);
+                this.paidAmount = num;
+                this.paidAmountDisplay = new Intl.NumberFormat('id-ID').format(num);
+                this.$nextTick(() => {
+                    e.target.setSelectionRange(e.target.value.length, e.target.value.length);
                 });
-            }
-        },
-        increment(item) {
-            const s = item.unit_type === 'decimal' ? 0.5 : 1;
-            item.qty = this.clean(item.qty + s);
-        },
-        decrement(item) {
-            const s = item.unit_type === 'decimal' ? 0.5 : 1;
-            const n = this.clean(item.qty - s);
-            if (n <= 0) { this.removeItem(item.id); return; }
-            item.qty = n;
-        },
-        updateQty(item, v) {
-            let q = parseFloat(v);
-            if (isNaN(q) || q <= 0) { this.removeItem(item.id); return; }
-            item.qty = this.clean(q);
-        },
-        removeItem(id) { this.items = this.items.filter(i => i.id !== id); },
+            },
 
-        async searchCustomer(q, suggestions, cb) {
-            if (!q || q.length < 2) { suggestions.length = 0; return; }
-            try {
-                const res = await fetch(`{{ route('customer.search') }}?q=${encodeURIComponent(q)}`, { headers: { Accept: 'application/json' } });
-                const data = await res.json();
-                suggestions.splice(0, suggestions.length, ...data);
-                cb();
-            } catch {}
-        },
+            addItem(data) {
+                const id    = parseInt(data.id);
+                const found = this.items.find(i => i.id === id);
+                const step  = data.unitType === 'decimal' ? 0.5 : 1;
+                if (found) {
+                    found.qty = this.clean(found.qty + step);
+                } else {
+                    this.items.push({
+                        id,
+                        name:      data.name,
+                        price:     parseFloat(data.price),
+                        unit:      data.unit,
+                        unit_type: data.unitType,
+                        stock:     parseFloat(data.stock),
+                        qty:       data.unitType === 'decimal' ? 0.5 : 1,
+                    });
+                }
+            },
+            increment(item) {
+                const s = item.unit_type === 'decimal' ? 0.5 : 1;
+                item.qty = this.clean(item.qty + s);
+            },
+            decrement(item) {
+                const s = item.unit_type === 'decimal' ? 0.5 : 1;
+                const n = this.clean(item.qty - s);
+                if (n <= 0) { this.removeItem(item.id); return; }
+                item.qty = n;
+            },
+            updateQty(item, v) {
+                const q = parseFloat(v);
+                if (isNaN(q) || q <= 0) { this.removeItem(item.id); return; }
+                item.qty = this.clean(q);
+            },
+            removeItem(id) {
+                this.items = this.items.filter(i => i.id !== id);
+            },
 
-        handleKeydown(e) {
-            if (e.key === 'Escape') window.history.back();
-        },
+            async searchCustomer(q, suggestions, cb) {
+                if (!q || q.length < 2) { suggestions.length = 0; return; }
+                try {
+                    const res  = await fetch(
+                        '{{ route("customer.search") }}?q=' + encodeURIComponent(q),
+                        { headers: { Accept: 'application/json' } }
+                    );
+                    const data = await res.json();
+                    suggestions.splice(0, suggestions.length, ...data);
+                    cb();
+                } catch {}
+            },
 
-        async saveChanges() {
-            if (this.processing) return;
-            if (!this.items.length) {
-                alert('Nota tidak boleh kosong!');
-                return;
-            }
-            this.processing = true;
-            try {
-                const res = await fetch(UPDATE_URL, {
-                    method: 'PUT',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'Accept': 'application/json',
-                        'X-CSRF-TOKEN': CSRF,
-                    },
-                    body: JSON.stringify({
-                        items:          this.items.map(i => ({ id: i.id, qty: i.qty })),
-                        customer_name:  this.customerName || null,
-                        customer_id:    this.customerId || null,
-                        payment_method: this.paymentMethod,
-                        paid_amount:    this.paidAmount,
-                        note:           this.note || null,
-                    }),
-                });
-                const data = await res.json();
-                if (!res.ok || !data.success) throw new Error(data.message || 'Gagal menyimpan.');
-                window.location.href = REDIRECT_URL + '?edited=1';
-            } catch (err) {
-                alert('Error: ' + err.message);
-            } finally {
-                this.processing = false;
-            }
-        },
-    }));
-});
+            handleKeydown(e) {
+                if (e.key === 'Escape') window.history.back();
+            },
+
+            async saveChanges() {
+                if (this.processing) return;
+                if (!this.items.length) { alert('Nota tidak boleh kosong!'); return; }
+                this.processing = true;
+                try {
+                    const res = await fetch(UPDATE_URL, {
+                        method:  'PUT',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Accept':       'application/json',
+                            'X-CSRF-TOKEN': CSRF,
+                        },
+                        body: JSON.stringify({
+                            items:          this.items.map(i => ({ id: i.id, qty: i.qty })),
+                            customer_name:  this.customerName || null,
+                            customer_id:    this.customerId   || null,
+                            payment_method: this.paymentMethod,
+                            paid_amount:    this.paidAmount,
+                            note:           this.note         || null,
+                        }),
+                    });
+                    const data = await res.json();
+                    if (!res.ok || !data.success) throw new Error(data.message || 'Gagal menyimpan.');
+                    window.location.href = REDIRECT + '?edited=1';
+                } catch (err) {
+                    alert('Error: ' + err.message);
+                } finally {
+                    this.processing = false;
+                }
+            },
+        }));
+    });
+})();
 </script>
 @endpush

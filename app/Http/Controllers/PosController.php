@@ -39,19 +39,18 @@ class PosController extends Controller
             ->orderBy('name')
             ->get();
 
-        // Antrean aktif: transaksi yang sudah dibayar tapi belum diserahkan
-        $queue = Transaction::with('items')
+        $queue = Transaction::with('items.product')
             ->where('queue_status', 'paid')
             ->latest()
             ->get();
 
-        return view('pos.index', compact('products', 'categories', 'queue'));
+        // Katalog lengkap (tidak terpengaruh filter pencarian/kategori di atas) —
+        // dipakai modal edit nota di panel antrean supaya kasir bisa tambah produk apa saja.
+        $allProducts = Product::where('is_active', true)->orderBy('name')->get();
+
+        return view('pos.index', compact('products', 'categories', 'queue', 'allProducts'));
     }
 
-    /**
-     * Proses checkout.
-     * Jika paid_amount < total → otomatis buat utang.
-     */
     public function store(CheckoutRequest $request): JsonResponse
     {
         $data = $request->validated();
@@ -109,27 +108,44 @@ class PosController extends Controller
                 $change = max(0, round($paid - $total, 2));
                 $debt   = round($total - min($paid, $total), 2);
 
-                // ---- Resolve / buat Customer ----
-                // FIX: Hanya cocokkan pelanggan jika customer_id dikirim (dipilih dari dropdown).
-                // Jika nama diketik manual tanpa pilih dari dropdown, JANGAN cocokkan ke pelanggan lama
-                // → transaksi tetap tercatat dengan nama teks saja, tanpa mengikat ke akun pelanggan manapun.
-                $customer   = null;
-                $customerId = null;
+                // ── Resolve Customer ──────────────────────────────────────────
+                // Jika kasir memilih dari dropdown → link ke akun pelanggan (customer_id terisi)
+                // Jika kasir ketik nama manual & bayar lunas → simpan nama teks saja, tidak link ke akun manapun
+                $customer      = null;
+                $customerId    = null;
+                $customerName  = isset($data['customer_name']) ? trim($data['customer_name']) : null;
+                $customerPhone = isset($data['customer_phone']) ? trim($data['customer_phone']) : null;
 
-                if (! empty($data['customer_name'])) {
-                    // Hanya ambil pelanggan jika kasir memilih dari direktori (ada customer_id)
-                    if (! empty($data['customer_id'])) {
-                        $customer = Customer::find($data['customer_id']);
+                if (! empty($data['customer_id'])) {
+                    $customer = Customer::find($data['customer_id']);
+                    if ($customer) {
+                        $customerName = $customer->name; // pakai nama resmi dari direktori
+                        $customerId   = $customer->id;
                     }
-                    // Tidak lagi auto-match berdasarkan nama — mencegah transaksi masuk ke pelanggan yang salah
-                    // Tidak lagi auto-create pelanggan saat checkout — harus dibuat manual di direktori pelanggan
-                    $customerId = $customer?->id;
+                }
+
+                // ── Kurang bayar → wajib teridentifikasi (nama + no. HP) demi keamanan
+                // pencatatan utang. Dicocokkan ke pelanggan yang sudah ada lewat no. HP,
+                // atau otomatis didaftarkan baru kalau belum pernah tercatat.
+                if ($debt > 0 && ! $customer) {
+                    if (! $customerName || ! $customerPhone) {
+                        throw ValidationException::withMessages([
+                            'paid_amount' => 'Pembayaran kurang dari total. Isi nama dan nomor HP pelanggan untuk mencatat utang.',
+                        ]);
+                    }
+
+                    $customer = Customer::firstOrCreate(
+                        ['phone' => $customerPhone],
+                        ['name' => $customerName]
+                    );
+                    $customerName = $customer->name; // pakai nama resmi yang sudah tercatat kalau sudah ada
+                    $customerId   = $customer->id;
                 }
 
                 $transaction = Transaction::create([
                     'invoice_number' => $this->generateInvoiceNumber(),
-                    'customer_name'  => $data['customer_name'] ?? null,
-                    'customer_id'    => $customerId,
+                    'customer_name'  => $customerName ?: null,
+                    'customer_id'    => $customerId,          // FIX: pastikan selalu terisi jika ada customer
                     'user_id'        => Auth::id(),
                     'subtotal'       => $subtotal,
                     'discount'       => 0,
@@ -158,9 +174,11 @@ class PosController extends Controller
                     ]);
                 }
 
-                // ---- Auto-buat Utang jika kurang bayar ----
+                // ── Auto-buat Utang jika kurang bayar ────────────────────────
+                // Di titik ini $customer sudah pasti terisi kalau $debt > 0 (lihat
+                // blok "Resolve Customer" di atas — sudah dicocokkan/didaftarkan).
                 $debtRecord = null;
-                if ($debt > 0 && $customer) {
+                if ($debt > 0) {
                     $debtRecord = Debt::create([
                         'customer_id'      => $customer->id,
                         'transaction_id'   => $transaction->id,
@@ -172,12 +190,7 @@ class PosController extends Controller
                         'note'             => "Kurang bayar dari {$transaction->invoice_number}",
                         'due_date'         => $data['due_date'] ?? null,
                     ]);
-
                     $customer->increment('total_debt', $debt);
-                } elseif ($debt > 0) {
-                    throw ValidationException::withMessages([
-                        'customer_name' => 'Pilih pelanggan terdaftar (dari dropdown) jika pembayaran kurang dari total.',
-                    ]);
                 }
 
                 if ($customer) {
@@ -208,55 +221,40 @@ class PosController extends Controller
         ]);
     }
 
-    /**
-     * Tandai transaksi sebagai "Barang Sudah Diserahkan" (completed).
-     */
     public function complete(Transaction $transaction): JsonResponse
     {
         if ($transaction->queue_status === 'completed') {
             return response()->json(['success' => false, 'message' => 'Sudah selesai.'], 422);
         }
-
         $transaction->update(['queue_status' => 'completed']);
-
         return response()->json([
             'success' => true,
             'message' => "#{$transaction->invoice_number} sudah diserahkan.",
         ]);
     }
 
-    /**
-     * Tampilkan form edit nota transaksi.
-     */
     public function edit(Transaction $transaction)
     {
-        // Hanya transaksi berstatus 'paid' (belum void) yang bisa diedit
         if ($transaction->status === 'void') {
             return redirect()->route('report.show', $transaction)
                 ->with('status', 'Transaksi yang sudah dibatalkan tidak bisa diedit.');
         }
-
         $transaction->load('items');
         $products = Product::where('is_active', true)->orderBy('name')->get();
-
         return view('pos.edit', compact('transaction', 'products'));
     }
 
-    /**
-     * Simpan perubahan nota transaksi.
-     * Mengembalikan stok item yang dihapus/dikurangi, mengurangi stok item yang ditambah.
-     */
     public function update(Request $request, Transaction $transaction): JsonResponse
     {
         $data = $request->validate([
-            'items'                => ['required', 'array', 'min:1'],
-            'items.*.id'           => ['required', 'integer', 'exists:products,id'],
-            'items.*.qty'          => ['required', 'numeric', 'gt:0'],
-            'customer_name'        => ['nullable', 'string', 'max:100'],
-            'customer_id'          => ['nullable', 'integer', 'exists:customers,id'],
-            'payment_method'       => ['nullable', 'in:cash,qris,transfer,debit'],
-            'paid_amount'          => ['nullable', 'numeric', 'min:0'],
-            'note'                 => ['nullable', 'string', 'max:500'],
+            'items'          => ['required', 'array', 'min:1'],
+            'items.*.id'     => ['required', 'integer', 'exists:products,id'],
+            'items.*.qty'    => ['required', 'numeric', 'gt:0'],
+            'customer_name'  => ['nullable', 'string', 'max:100'],
+            'customer_id'    => ['nullable', 'integer', 'exists:customers,id'],
+            'payment_method' => ['nullable', 'in:cash,qris,transfer,debit'],
+            'paid_amount'    => ['nullable', 'numeric', 'min:0'],
+            'note'           => ['nullable', 'string', 'max:500'],
         ]);
 
         if ($transaction->status === 'void') {
@@ -266,7 +264,7 @@ class PosController extends Controller
         try {
             $result = DB::transaction(function () use ($data, $transaction) {
 
-                // --- Kembalikan stok item lama ---
+                // Kembalikan stok item lama
                 foreach ($transaction->items as $oldItem) {
                     if ($oldItem->product_id) {
                         $product = Product::lockForUpdate()->find($oldItem->product_id);
@@ -288,10 +286,8 @@ class PosController extends Controller
                     }
                 }
 
-                // Hapus item lama
                 $transaction->items()->delete();
 
-                // --- Proses item baru ---
                 $subtotal    = 0.0;
                 $itemsToSave = [];
 
@@ -312,7 +308,6 @@ class PosController extends Controller
 
                     $lineSubtotal  = round((float) $product->price * $qty, 2);
                     $subtotal     += $lineSubtotal;
-
                     $itemsToSave[] = [
                         'product_id'   => $product->id,
                         'product_name' => $product->name,
@@ -325,7 +320,6 @@ class PosController extends Controller
 
                     $stockBefore = (float) $product->stock;
                     $product->decrement('stock', $qty);
-
                     StockMovement::create([
                         'product_id'     => $product->id,
                         'user_id'        => Auth::id(),
@@ -345,20 +339,18 @@ class PosController extends Controller
                 $paid   = max(0, $paid);
                 $change = max(0, round($paid - $total, 2));
 
-                // Resolve customer (sama dengan store: hanya jika customer_id ada)
-                $customer   = null;
-                $customerId = null;
-                if (! empty($data['customer_name']) && ! empty($data['customer_id'])) {
-                    $customer   = Customer::find($data['customer_id']);
-                    $customerId = $customer?->id;
-                } elseif (! empty($data['customer_name'])) {
-                    // Nama diketik manual, tidak ikat ke customer
-                    $customerId = $transaction->customer_id; // pertahankan link lama jika ada
-                    $customer   = $transaction->customer_id ? Customer::find($transaction->customer_id) : null;
+                $customer     = null;
+                $customerId   = null;
+                $customerName = isset($data['customer_name']) ? trim($data['customer_name']) : null;
+
+                if ($customerName && ! empty($data['customer_id'])) {
+                    $customer     = Customer::find($data['customer_id']);
+                    $customerId   = $customer?->id;
+                    $customerName = $customer?->name ?? $customerName;
                 }
 
                 $transaction->update([
-                    'customer_name'  => $data['customer_name'] ?? null,
+                    'customer_name'  => $customerName ?: null,
                     'customer_id'    => $customerId,
                     'subtotal'       => $subtotal,
                     'tax'            => $tax,
@@ -371,9 +363,59 @@ class PosController extends Controller
 
                 $transaction->items()->createMany($itemsToSave);
 
-                // Sinkron ulang cache total_spent pelanggan jika ada
                 if ($customer) {
                     $customer->recalculateSpent();
+                }
+
+                // ── Sinkronkan Debt terkait transaksi ini ────────────────────
+                // Total transaksi bisa berubah setelah edit, jadi utang yang
+                // sudah tercatat (jika ada) harus disesuaikan supaya tidak
+                // menyimpang dari nota aslinya.
+                $debt         = $transaction->debt()->lockForUpdate()->first();
+                $newShortfall = max(0, round($total - $paid, 2));
+
+                if ($debt) {
+                    $oldDebtCustomer = $debt->customer;
+
+                    // Kasir mengganti pelanggan nota → pindahkan utang ke pelanggan baru
+                    if ($customerId && $customerId !== $debt->customer_id) {
+                        $debt->customer_id = $customerId;
+                    }
+
+                    $newOriginal  = $newShortfall;
+                    $newRemaining = max(0, round($newOriginal - (float) $debt->paid_amount, 2));
+                    $newStatus    = $newRemaining <= 0
+                        ? 'paid'
+                        : (((float) $debt->paid_amount > 0) ? 'partial' : 'open');
+
+                    $debt->original_amount  = $newOriginal;
+                    $debt->remaining_amount = $newRemaining;
+                    $debt->status           = $newStatus;
+                    $debt->save();
+
+                    $debt->fresh()->customer?->recalculateDebt();
+                    if ($oldDebtCustomer && $oldDebtCustomer->id !== $debt->customer_id) {
+                        $oldDebtCustomer->recalculateDebt();
+                    }
+                } elseif ($newShortfall > 0) {
+                    // Nota awalnya lunas, tapi setelah diedit jadi kurang bayar.
+                    if (! $customer) {
+                        throw ValidationException::withMessages([
+                            'paid_amount' => 'Pembayaran kurang dari total. Pilih pelanggan terdaftar untuk mencatat utang.',
+                        ]);
+                    }
+
+                    Debt::create([
+                        'customer_id'      => $customer->id,
+                        'transaction_id'   => $transaction->id,
+                        'created_by'       => Auth::id(),
+                        'original_amount'  => $newShortfall,
+                        'paid_amount'      => 0,
+                        'remaining_amount' => $newShortfall,
+                        'status'           => 'open',
+                        'note'             => "Kurang bayar dari edit nota {$transaction->invoice_number}",
+                    ]);
+                    $customer->recalculateDebt();
                 }
 
                 return $transaction->load('items');
@@ -391,6 +433,17 @@ class PosController extends Controller
             'message'     => 'Nota berhasil diperbarui.',
             'transaction' => $result,
         ]);
+    }
+
+    /**
+     * Halaman khusus cetak struk — hanya return HTML struk, tanpa layout aplikasi.
+     * Dibuka di tab/window baru sehingga tidak ada background biru, sidebar, dll.
+     */
+    public function printReceipt(Transaction $transaction)
+    {
+        $transaction->load('items', 'user');
+        $debt = max(0, (float)$transaction->total - (float)$transaction->paid_amount);
+        return view('pos.receipt', compact('transaction', 'debt'));
     }
 
     private function generateInvoiceNumber(): string

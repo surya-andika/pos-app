@@ -16,6 +16,7 @@ class CheckoutRequest extends FormRequest
             'items.*.qty'     => ['required', 'numeric', 'gt:0'],
 
             'customer_name'   => ['nullable', 'string', 'max:100'],
+            'customer_phone'  => ['nullable', 'string', 'max:20'],
             'customer_id'     => ['nullable', 'integer', 'exists:customers,id'],
             'payment_method'  => ['nullable', 'in:cash,qris,transfer,debit'],
             'paid_amount'     => ['nullable', 'numeric', 'min:0'],

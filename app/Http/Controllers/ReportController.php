@@ -15,6 +15,11 @@ class ReportController extends Controller
      */
     public function index(Request $request): View
     {
+        $request->validate([
+            'start' => ['nullable', 'date'],
+            'end'   => ['nullable', 'date'],
+        ]);
+
         $startDate = $request->filled('start')
             ? Carbon::parse($request->string('start'))->startOfDay()
             : now()->subDays(6)->startOfDay();

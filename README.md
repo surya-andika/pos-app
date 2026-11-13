@@ -49,6 +49,18 @@ Thank you for considering contributing to the Laravel framework! The contributio
 
 In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
 
+## Akun Default (Seeder)
+
+`php artisan db:seed` (via `UserSeeder`) membuat dua akun default:
+
+- `admin@buildpro.test` — role admin
+- `kasir@buildpro.test` — role cashier
+
+Di environment `local`, password keduanya adalah `password` untuk kemudahan development.
+Di environment lain, password di-generate acak dan hanya dicetak sekali ke output console
+saat seeding — **wajib dicatat dan diganti setelah login pertama**. Jangan pernah men-deploy
+ke publik dengan password `password` yang masih aktif.
+
 ## Security Vulnerabilities
 
 If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
