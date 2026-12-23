@@ -36,6 +36,19 @@ class Transaction extends Model
     ];
 
     // Status antrean helper
+    /** Nama cara bayar untuk ditampilkan ke pengguna. */
+    public const PAYMENT_LABELS = [
+        'cash'     => 'Tunai',
+        'qris'     => 'QRIS',
+        'transfer' => 'Transfer',
+        'debit'    => 'Kartu debit',
+    ];
+
+    public function paymentLabel(): string
+    {
+        return self::PAYMENT_LABELS[$this->payment_method] ?? ucfirst((string) $this->payment_method);
+    }
+
     public function isWaiting(): bool   { return $this->queue_status === 'waiting'; }
     public function isPaid(): bool      { return $this->queue_status === 'paid'; }
     public function isCompleted(): bool { return $this->queue_status === 'completed'; }

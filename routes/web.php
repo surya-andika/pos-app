@@ -25,15 +25,15 @@ Route::middleware('auth')->group(function () {
     Route::post('/pos/checkout', [PosController::class, 'store'])->name('pos.checkout');
     Route::patch('/pos/queue/{transaction}/complete', [PosController::class, 'complete'])->name('pos.complete');
 
-    // --- Edit Nota ---
-    Route::get('/pos/transactions/{transaction}/edit', [PosController::class, 'edit'])->name('pos.edit');
-    Route::put('/pos/transactions/{transaction}', [PosController::class, 'update'])->name('pos.update');
-
     // --- Cetak Struk (halaman tersendiri tanpa layout app) ---
     Route::get('/pos/transactions/{transaction}/print', [PosController::class, 'printReceipt'])->name('pos.print');
 
     // --- Admin only ---
     Route::middleware('admin')->group(function () {
+
+        // Ubah nota yang sudah dibayar: hanya pemilik toko (keputusan 13 Nov 2026).
+        Route::get('/pos/transactions/{transaction}/edit', [PosController::class, 'edit'])->name('pos.edit');
+        Route::put('/pos/transactions/{transaction}', [PosController::class, 'update'])->name('pos.update');
 
         // Gudang
         Route::prefix('inventory')->name('inventory.')->group(function () {

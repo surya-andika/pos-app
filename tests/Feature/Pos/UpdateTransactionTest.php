@@ -60,14 +60,14 @@ class UpdateTransactionTest extends TestCase
 
     public function test_edit_nota_mengembalikan_stok_lama_dan_mengurangi_stok_baru(): void
     {
-        $cashier   = User::factory()->create();
+        $pemilik   = User::factory()->create(['role' => 'admin']);
         $productA  = Product::factory()->create(['price' => 10000, 'stock' => 100]);
         $productB  = Product::factory()->create(['price' => 20000, 'stock' => 50]);
 
         $productA->decrement('stock', 5); // stok jadi 95, seolah sudah kejual 5
         $transaction = Transaction::create([
             'invoice_number' => 'INV-' . now()->format('Ymd') . '-0001',
-            'user_id'        => $cashier->id,
+            'user_id'        => $pemilik->id,
             'subtotal'       => 50000,
             'tax'            => 5500,
             'total'          => 55500,
@@ -83,7 +83,7 @@ class UpdateTransactionTest extends TestCase
             'quantity' => 5, 'discount' => 0, 'subtotal' => 50000,
         ]);
 
-        $response = $this->actingAs($cashier)->putJson(route('pos.update', $transaction), [
+        $response = $this->actingAs($pemilik)->putJson(route('pos.update', $transaction), [
             'items' => [
                 ['id' => $productB->id, 'qty' => 3],
             ],
@@ -104,7 +104,7 @@ class UpdateTransactionTest extends TestCase
 
     public function test_edit_nota_menyesuaikan_debt_terkait_secara_proporsional_dan_mempertahankan_cicilan(): void
     {
-        $cashier  = User::factory()->create();
+        $pemilik  = User::factory()->create(['role' => 'admin']);
         $customer = Customer::factory()->create();
         $productA = Product::factory()->create(['price' => 10000, 'stock' => 100]);
         $productB = Product::factory()->create(['price' => 20000, 'stock' => 50]);
@@ -114,7 +114,7 @@ class UpdateTransactionTest extends TestCase
         $debt = Debt::create([
             'customer_id'      => $customer->id,
             'transaction_id'   => $transaction->id,
-            'created_by'       => $cashier->id,
+            'created_by'       => $pemilik->id,
             'original_amount'  => 25500,
             'paid_amount'      => 0,
             'remaining_amount' => 25500,
@@ -129,7 +129,7 @@ class UpdateTransactionTest extends TestCase
 
         // Edit nota: ganti ke productB qty 3, total baru 66600, paid_amount diturunkan jadi 20000
         // → shortfall baru = 66600 - 20000 = 46600
-        $response = $this->actingAs($cashier)->putJson(route('pos.update', $transaction), [
+        $response = $this->actingAs($pemilik)->putJson(route('pos.update', $transaction), [
             'items'         => [['id' => $productB->id, 'qty' => 3]],
             'customer_id'   => $customer->id,
             'customer_name' => $customer->name,
@@ -151,7 +151,7 @@ class UpdateTransactionTest extends TestCase
 
     public function test_edit_nota_yang_awalnya_lunas_otomatis_membuat_debt_baru_jika_jadi_kurang_bayar(): void
     {
-        $cashier  = User::factory()->create();
+        $pemilik  = User::factory()->create(['role' => 'admin']);
         $customer = Customer::factory()->create();
         $product  = Product::factory()->create(['price' => 10000, 'stock' => 100]);
 
@@ -159,7 +159,7 @@ class UpdateTransactionTest extends TestCase
         $transaction = $this->createInitialTransaction($product, 5, 55500, $customer);
         $this->assertDatabaseCount('debts', 0);
 
-        $response = $this->actingAs($cashier)->putJson(route('pos.update', $transaction), [
+        $response = $this->actingAs($pemilik)->putJson(route('pos.update', $transaction), [
             'items'         => [['id' => $product->id, 'qty' => 5]],
             'customer_id'   => $customer->id,
             'customer_name' => $customer->name,
@@ -180,12 +180,12 @@ class UpdateTransactionTest extends TestCase
 
     public function test_edit_nota_ditolak_jika_jadi_kurang_bayar_tanpa_customer_terdaftar(): void
     {
-        $cashier = User::factory()->create();
+        $pemilik = User::factory()->create(['role' => 'admin']);
         $product = Product::factory()->create(['price' => 10000, 'stock' => 100]);
 
         $transaction = $this->createInitialTransaction($product, 5, 55500);
 
-        $response = $this->actingAs($cashier)->putJson(route('pos.update', $transaction), [
+        $response = $this->actingAs($pemilik)->putJson(route('pos.update', $transaction), [
             'items'       => [['id' => $product->id, 'qty' => 5]],
             'paid_amount' => 20000,
         ]);
@@ -201,7 +201,7 @@ class UpdateTransactionTest extends TestCase
 
     public function test_edit_nota_memindahkan_debt_ke_customer_baru(): void
     {
-        $cashier     = User::factory()->create();
+        $pemilik     = User::factory()->create(['role' => 'admin']);
         $oldCustomer = Customer::factory()->create();
         $newCustomer = Customer::factory()->create();
         $product     = Product::factory()->create(['price' => 10000, 'stock' => 100]);
@@ -210,7 +210,7 @@ class UpdateTransactionTest extends TestCase
         $debt = Debt::create([
             'customer_id'      => $oldCustomer->id,
             'transaction_id'   => $transaction->id,
-            'created_by'       => $cashier->id,
+            'created_by'       => $pemilik->id,
             'original_amount'  => 25500,
             'paid_amount'      => 0,
             'remaining_amount' => 25500,
@@ -218,7 +218,7 @@ class UpdateTransactionTest extends TestCase
         ]);
         $oldCustomer->update(['total_debt' => 25500]);
 
-        $response = $this->actingAs($cashier)->putJson(route('pos.update', $transaction), [
+        $response = $this->actingAs($pemilik)->putJson(route('pos.update', $transaction), [
             'items'         => [['id' => $product->id, 'qty' => 5]],
             'customer_id'   => $newCustomer->id,
             'customer_name' => $newCustomer->name,

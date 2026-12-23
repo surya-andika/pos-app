@@ -1,174 +1,131 @@
 @extends('layouts.app')
 
-@section('title', 'Laporan')
+@section('title', 'Laporan Penjualan')
 <?php $activeMenu = 'report'; ?>
 
 @section('content')
-<main class="flex-1 h-full flex flex-col min-w-0">
-
-    <header class="flex justify-between items-center mb-4">
+@php
+    $rp = fn ($n) => 'Rp' . number_format((float) $n, 0, ',', '.');
+    $angka = fn ($n) => str_replace('.', ',', rtrim(rtrim(number_format((float) $n, 2, '.', ''), '0'), '.'));
+@endphp
+<div class="page">
+    <div class="page-head">
         <div>
-            <h1 class="text-[28px] font-black text-slate-900 dark:text-white tracking-tight leading-tight">Laporan.</h1>
-            <p class="text-xs font-bold text-slate-400 mt-1">Ringkasan penjualan dan riwayat transaksi.</p>
+            <h1 class="page-title">Laporan Penjualan</h1>
+            <p class="page-desc">
+                {{ \Illuminate\Support\Carbon::parse($startDate)->translatedFormat('d M Y') }}
+                sampai {{ \Illuminate\Support\Carbon::parse($endDate)->translatedFormat('d M Y') }}
+            </p>
         </div>
-
-        <form method="GET" action="{{ route('report.index') }}" class="flex items-center gap-2">
-            <input type="date" name="start" value="{{ $startDate }}"
-                   class="px-3 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-semibold dark:text-white">
-            <span class="text-slate-400 font-bold text-sm">—</span>
-            <input type="date" name="end" value="{{ $endDate }}"
-                   class="px-3 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-semibold dark:text-white">
-            <button type="submit" class="px-5 py-2.5 bg-slate-900 dark:bg-indigo-500 text-white font-bold text-sm rounded-xl">Tampilkan</button>
+        <form method="GET" action="{{ route('report.index') }}" class="flex flex-wrap items-end gap-2">
+            <div class="field">
+                <label for="start" class="label">Dari tanggal</label>
+                <input type="date" id="start" name="start" value="{{ $startDate }}" class="input">
+            </div>
+            <div class="field">
+                <label for="end" class="label">Sampai tanggal</label>
+                <input type="date" id="end" name="end" value="{{ $endDate }}" class="input">
+            </div>
+            <button type="submit" class="btn btn-secondary">Tampilkan</button>
         </form>
-    </header>
+    </div>
 
-    <div class="flex-1 overflow-y-auto hide-scrollbar pr-1">
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-5">
+        <div class="stat">
+            <div class="stat-label">Total penjualan</div>
+            <div class="stat-value money">{{ $rp($summary['total_revenue']) }}</div>
+        </div>
+        <div class="stat">
+            <div class="stat-label">Jumlah transaksi</div>
+            <div class="stat-value">{{ number_format($summary['total_transactions'], 0, ',', '.') }}</div>
+        </div>
+        <div class="stat">
+            <div class="stat-label">PPN terkumpul</div>
+            <div class="stat-value money">{{ $rp($summary['total_tax']) }}</div>
+        </div>
+        <div class="stat">
+            <div class="stat-label">Rata-rata per transaksi</div>
+            <div class="stat-value money">{{ $rp($summary['avg_transaction']) }}</div>
+        </div>
+    </div>
 
-        {{-- Kartu Ringkasan --}}
-        <div class="grid grid-cols-4 gap-4 mb-5">
-            <div class="bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700 rounded-[20px] p-4 shadow-sm">
-                <p class="text-xs font-bold text-slate-400 mb-1">Total Pendapatan</p>
-                <p class="text-xl font-black text-slate-900 dark:text-white">Rp {{ number_format($summary['total_revenue'], 0, ',', '.') }}</p>
-            </div>
-            <div class="bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700 rounded-[20px] p-4 shadow-sm">
-                <p class="text-xs font-bold text-slate-400 mb-1">Jumlah Transaksi</p>
-                <p class="text-xl font-black text-slate-900 dark:text-white">{{ $summary['total_transactions'] }}</p>
-            </div>
-            <div class="bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700 rounded-[20px] p-4 shadow-sm">
-                <p class="text-xs font-bold text-slate-400 mb-1">Total Pajak</p>
-                <p class="text-xl font-black text-slate-900 dark:text-white">Rp {{ number_format($summary['total_tax'], 0, ',', '.') }}</p>
-            </div>
-            <div class="bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700 rounded-[20px] p-4 shadow-sm">
-                <p class="text-xs font-bold text-slate-400 mb-1">Rata-rata / Transaksi</p>
-                <p class="text-xl font-black text-slate-900 dark:text-white">Rp {{ number_format($summary['avg_transaction'], 0, ',', '.') }}</p>
+    <div class="grid lg:grid-cols-3 gap-5 mb-5">
+        <div class="card lg:col-span-2">
+            <div class="card-header"><h2 class="card-title">Penjualan per hari</h2></div>
+            <div class="card-body">
+                <div class="h-60"><canvas id="grafikPenjualan" aria-label="Grafik total penjualan per hari" role="img"></canvas></div>
             </div>
         </div>
 
-        <div class="grid grid-cols-3 gap-5 mb-5">
-            {{-- Grafik Penjualan Harian --}}
-            <div class="col-span-2 bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700 rounded-[24px] p-5 shadow-sm">
-                <h3 class="font-bold text-slate-800 dark:text-white mb-4">Penjualan Harian</h3>
-                <div class="h-56">
-                    <canvas id="salesChart"></canvas>
-                </div>
-            </div>
-
-            {{-- Produk Terlaris --}}
-            <div class="bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700 rounded-[24px] p-5 shadow-sm">
-                <h3 class="font-bold text-slate-800 dark:text-white mb-4">Produk Terlaris</h3>
-                <div class="flex flex-col gap-3">
-                    @forelse ($topProducts as $i => $p)
-                        <div class="flex items-center gap-3">
-                            <span class="w-6 h-6 rounded-full bg-indigo-50 dark:bg-indigo-900/30 text-indigo-500 text-[11px] font-black flex items-center justify-center shrink-0">{{ $i + 1 }}</span>
-                            <div class="flex-1 min-w-0">
-                                <p class="text-xs font-bold text-slate-800 dark:text-white truncate">{{ $p->product_name }}</p>
-                                <p class="text-[10px] text-slate-400 font-semibold">{{ rtrim(rtrim(number_format($p->total_qty, 2, '.', ''), '0'), '.') }} {{ $p->unit }} terjual</p>
-                            </div>
-                            <p class="text-xs font-bold text-slate-600 dark:text-slate-300 shrink-0">Rp {{ number_format($p->total_revenue, 0, ',', '.') }}</p>
+        <div class="card">
+            <div class="card-header"><h2 class="card-title">Barang paling laku</h2></div>
+            <div class="card-body">
+                @forelse ($topProducts as $i => $p)
+                    <div class="flex items-center gap-3 py-2 border-b border-line last:border-b-0">
+                        <span class="w-6 text-sm font-semibold text-subtle money">{{ $i + 1 }}.</span>
+                        <div class="flex-1 min-w-0">
+                            <div class="text-sm font-medium truncate">{{ $p->product_name }}</div>
+                            <div class="text-xs text-subtle">{{ $angka($p->total_qty) }} {{ $p->unit }} terjual</div>
                         </div>
-                    @empty
-                        <p class="text-xs text-slate-400 font-semibold">Belum ada penjualan di rentang ini.</p>
-                    @endforelse
-                </div>
+                        <div class="text-sm font-semibold money shrink-0">{{ $rp($p->total_revenue) }}</div>
+                    </div>
+                @empty
+                    <p class="text-sm text-muted">Belum ada penjualan pada tanggal ini.</p>
+                @endforelse
             </div>
         </div>
+    </div>
 
-        {{-- Tabel Riwayat Transaksi --}}
-        <div class="bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700 rounded-[24px] overflow-hidden shadow-sm">
-            <table class="w-full text-sm">
+    <div class="card">
+        <div class="card-header"><h2 class="card-title">Daftar transaksi</h2></div>
+        <div class="table-wrap border-0 rounded-none">
+            <table class="tbl">
                 <thead>
-                    <tr class="bg-slate-50 dark:bg-slate-900/40 text-left text-xs font-bold text-slate-400 uppercase tracking-wider">
-                        <th class="px-4 py-3">No. Invoice</th>
-                        <th class="px-4 py-3">Tanggal</th>
-                        <th class="px-4 py-3">Pelanggan</th>
-                        <th class="px-4 py-3">Kasir</th>
-                        <th class="px-4 py-3">Metode</th>
-                        <th class="px-4 py-3 text-right">Total</th>
-                        <th class="px-4 py-3 text-right">Aksi</th>
+                    <tr>
+                        <th>No. nota</th>
+                        <th>Waktu</th>
+                        <th>Pelanggan</th>
+                        <th>Kasir</th>
+                        <th>Cara bayar</th>
+                        <th class="num">Total</th>
+                        <th></th>
                     </tr>
                 </thead>
-                <tbody class="divide-y divide-slate-50 dark:divide-slate-700/50">
+                <tbody>
                     @forelse ($transactions as $trx)
-                        <tr class="hover:bg-slate-50/50 dark:hover:bg-slate-700/20 transition-colors">
-                            <td class="px-4 py-3 font-bold text-indigo-500">{{ $trx->invoice_number }}</td>
-                            <td class="px-4 py-3 text-slate-500 dark:text-slate-400 font-semibold whitespace-nowrap">{{ $trx->created_at->format('d M Y, H:i') }}</td>
-                            <td class="px-4 py-3">
-                                @if ($trx->customer_name)
-                                    <span class="font-semibold text-slate-800 dark:text-white">{{ $trx->customer_name }}</span>
-                                @else
-                                    <span class="text-slate-300 dark:text-slate-600 text-xs font-semibold italic">—</span>
-                                @endif
-                            </td>
-                            <td class="px-4 py-3 text-slate-500 dark:text-slate-400 font-semibold">{{ $trx->user->name ?? '—' }}</td>
-                            <td class="px-4 py-3">
-                                <span class="inline-block px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-700 text-slate-500 dark:text-slate-300 text-[11px] font-bold uppercase">{{ $trx->payment_method }}</span>
-                            </td>
-                            <td class="px-4 py-3 text-right font-bold text-slate-800 dark:text-white">Rp {{ number_format($trx->total, 0, ',', '.') }}</td>
-                            <td class="px-4 py-3 text-right">
-                                <a href="{{ route('report.show', $trx) }}" class="text-xs font-bold text-indigo-500 hover:text-indigo-600">Lihat Detail →</a>
+                        <tr>
+                            <td class="font-medium whitespace-nowrap">{{ $trx->invoice_number }}</td>
+                            <td class="text-muted whitespace-nowrap">{{ $trx->created_at->translatedFormat('d M Y, H.i') }}</td>
+                            <td>{{ $trx->customer_name ?: '-' }}</td>
+                            <td class="text-muted">{{ $trx->user->name ?? '-' }}</td>
+                            <td><span class="badge badge-neutral">{{ $trx->paymentLabel() }}</span></td>
+                            <td class="num font-semibold">{{ $rp($trx->total) }}</td>
+                            <td class="text-right">
+                                <a href="{{ route('report.show', $trx) }}" class="btn btn-ghost btn-sm">Lihat rincian</a>
                             </td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="7" class="px-5 py-16 text-center text-slate-400 dark:text-slate-600 font-bold">
-                                Tidak ada transaksi pada rentang tanggal ini.
+                            <td colspan="7">
+                                <div class="empty">
+                                    <p class="font-medium text-ink">Tidak ada transaksi pada tanggal ini</p>
+                                    <p class="text-sm">Pilih tanggal lain di bagian atas.</p>
+                                </div>
                             </td>
                         </tr>
                     @endforelse
                 </tbody>
             </table>
         </div>
-
-        <div class="mt-4">
-            {{ $transactions->links() }}
-        </div>
     </div>
-</main>
+
+    <div class="mt-4">{{ $transactions->links() }}</div>
+</div>
 @endsection
 
 @push('scripts')
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
-<script>
-    document.addEventListener('DOMContentLoaded', () => {
-        const isDark = document.documentElement.classList.contains('dark');
-        const ctx = document.getElementById('salesChart');
-        if (!ctx) return;
-
-        new Chart(ctx, {
-            type: 'line',
-            data: {
-                labels: @json($chartLabels),
-                datasets: [{
-                    label: 'Penjualan',
-                    data: @json($chartValues),
-                    borderColor: '#6366f1',
-                    backgroundColor: 'rgba(99,102,241,0.1)',
-                    fill: true,
-                    tension: 0.35,
-                    pointRadius: 3,
-                    pointBackgroundColor: '#6366f1',
-                }],
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                plugins: { legend: { display: false } },
-                scales: {
-                    y: {
-                        beginAtZero: true,
-                        ticks: {
-                            color: isDark ? '#94a3b8' : '#64748b',
-                            callback: (v) => 'Rp ' + new Intl.NumberFormat('id-ID', { notation: 'compact' }).format(v),
-                        },
-                        grid: { color: isDark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.05)' },
-                    },
-                    x: {
-                        ticks: { color: isDark ? '#94a3b8' : '#64748b' },
-                        grid: { display: false },
-                    },
-                },
-            },
-        });
-    });
-</script>
+    @vite('resources/js/grafik.js')
+    <script type="module">
+        window.gambarGrafikPenjualan(document.getElementById('grafikPenjualan'), @json($chartLabels), @json($chartValues));
+    </script>
 @endpush

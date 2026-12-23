@@ -54,7 +54,7 @@ class ReportController extends Controller
         $cursor = $startDate->copy();
         while ($cursor->lte($endDate)) {
             $key = $cursor->format('Y-m-d');
-            $chartLabels[] = $cursor->format('d M');
+            $chartLabels[] = $cursor->translatedFormat('d M');
             $chartValues[] = (float) ($dailySales[$key]->total ?? 0);
             $cursor->addDay();
         }

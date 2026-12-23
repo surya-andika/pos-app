@@ -22,10 +22,10 @@ class PosController extends Controller
     public function index(Request $request)
     {
         $categories = [
-            ['label' => 'Semua', 'icon' => '✨', 'value' => null],
-            ['label' => 'Busa',  'icon' => '🧽', 'value' => 'Busa'],
-            ['label' => 'Kain',  'icon' => '🧵', 'value' => 'Kain'],
-            ['label' => 'Dakron','icon' => '☁️', 'value' => 'Dakron'],
+            ['label' => 'Semua', 'value' => null],
+            ['label' => 'Busa',  'value' => 'Busa'],
+            ['label' => 'Kain',  'value' => 'Kain'],
+            ['label' => 'Dakron','value' => 'Dakron'],
         ];
 
         $products = Product::query()

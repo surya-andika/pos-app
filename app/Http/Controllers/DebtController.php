@@ -63,7 +63,7 @@ class DebtController extends Controller
             'method' => ['required', 'in:cash,qris,transfer,debit'],
             'note'   => ['nullable', 'string', 'max:255'],
         ], [
-            'amount.max' => "Pembayaran tidak boleh melebihi sisa utang (Rp " . number_format($debt->remaining_amount, 0, ',', '.') . ").",
+            'amount.max' => "Jumlah bayar melebihi sisa piutang. Paling banyak Rp" . number_format($debt->remaining_amount, 0, ',', '.') . ".",
         ]);
 
         DB::transaction(function () use ($request, $debt) {
@@ -76,8 +76,8 @@ class DebtController extends Controller
         });
 
         $message = $debt->fresh()->status === 'paid'
-            ? "Utang {$debt->customer->name} lunas!"
-            : "Pembayaran Rp " . number_format($request->input('amount'), 0, ',', '.') . " diterima.";
+            ? "Piutang {$debt->customer->name} untuk nota ini sudah lunas."
+            : "Pembayaran Rp" . number_format($request->input('amount'), 0, ',', '.') . " tercatat.";
 
         if ($request->expectsJson()) {
             return response()->json(['success' => true, 'message' => $message, 'debt' => $debt->fresh()]);
@@ -101,13 +101,13 @@ class DebtController extends Controller
                 $debt->receivePayment(
                     amount:     (float) $debt->remaining_amount,
                     method:     $request->input('method'),
-                    note:       $request->input('note') ?? 'Pelunasan semua utang',
+                    note:       $request->input('note') ?? 'Pelunasan semua piutang',
                     receivedBy: Auth::id(),
                 );
             });
         });
 
         return redirect()->route('customer.show', $customer)
-            ->with('status', "Semua utang {$customer->name} telah dilunasi.");
+            ->with('status', "Semua piutang {$customer->name} sudah lunas.");
     }
 }

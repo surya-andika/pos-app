@@ -90,7 +90,7 @@ class InventoryController extends Controller
             ]);
         }
 
-        return redirect()->route('inventory.index')->with('status', "Produk \"{$product->name}\" berhasil ditambahkan.");
+        return redirect()->route('inventory.index')->with('status', "{$product->name} sudah ditambahkan ke daftar barang.");
     }
 
     /**
@@ -137,7 +137,7 @@ class InventoryController extends Controller
             }
         });
 
-        return redirect()->route('inventory.index')->with('status', "Produk \"{$product->name}\" berhasil diperbarui.");
+        return redirect()->route('inventory.index')->with('status', "Data {$product->name} tersimpan.");
     }
 
     /**
@@ -147,7 +147,7 @@ class InventoryController extends Controller
     {
         $product->delete();
 
-        return redirect()->route('inventory.index')->with('status', "Produk \"{$product->name}\" berhasil dihapus.");
+        return redirect()->route('inventory.index')->with('status', "{$product->name} sudah dihapus dari daftar barang.");
     }
 
     /**
@@ -191,6 +191,6 @@ class InventoryController extends Controller
             ]);
         });
 
-        return back()->with('status', "Stok \"{$product->name}\" berhasil ditambahkan.");
+        return back()->with('status', "Stok masuk untuk {$product->name} tercatat.");
     }
 }

@@ -69,7 +69,7 @@ class CustomerController extends Controller
         }
 
         return redirect()->route('customer.show', $customer)
-            ->with('status', 'Pelanggan berhasil ditambahkan.');
+            ->with('status', 'Pelanggan baru tersimpan.');
     }
 
     public function update(Request $request, Customer $customer)
@@ -87,7 +87,7 @@ class CustomerController extends Controller
         $customer->update($data);
 
         return redirect()->route('customer.show', $customer)
-            ->with('status', 'Data pelanggan diperbarui.');
+            ->with('status', 'Data pelanggan tersimpan.');
     }
 
     public function destroy(Customer $customer)
@@ -96,21 +96,21 @@ class CustomerController extends Controller
             if (request()->expectsJson()) {
                 return response()->json([
                     'success' => false,
-                    'message' => 'Tidak bisa menghapus pelanggan yang masih memiliki utang aktif.',
+                    'message' => 'Pelanggan ini masih punya piutang. Lunasi dulu sebelum menghapus datanya.',
                 ], 422);
             }
             return redirect()->route('customer.show', $customer)
-                ->with('error', 'Tidak bisa menghapus pelanggan yang masih memiliki utang aktif.');
+                ->with('error', 'Pelanggan ini masih punya piutang. Lunasi dulu sebelum menghapus datanya.');
         }
 
         $customer->delete();
 
         if (request()->expectsJson()) {
-            return response()->json(['success' => true, 'message' => 'Pelanggan berhasil dihapus.']);
+            return response()->json(['success' => true, 'message' => 'Pelanggan sudah dihapus dari daftar.']);
         }
 
         return redirect()->route('customer.index')
-            ->with('status', 'Pelanggan berhasil dihapus.');
+            ->with('status', 'Pelanggan sudah dihapus dari daftar.');
     }
 
     /**

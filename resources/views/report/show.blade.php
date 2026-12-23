@@ -1,122 +1,97 @@
 @extends('layouts.app')
-@section('title', 'Detail Transaksi — ' . $transaction->invoice_number)
+@section('title', 'Rincian transaksi ' . $transaction->invoice_number)
 <?php $activeMenu = 'report'; ?>
 
 @section('content')
-<main class="flex-1 h-full flex flex-col min-w-0">
-
+@php
+    $rp = fn ($n) => 'Rp' . number_format((float) $n, 0, ',', '.');
+    $angka = fn ($n) => str_replace('.', ',', rtrim(rtrim(number_format((float) $n, 2, '.', ''), '0'), '.'));
+    $sisaPiutang = (float) ($transaction->debt->remaining_amount ?? 0);
+@endphp
+<div class="page max-w-5xl">
     @if (request('edited'))
-    <div class="mb-4 px-4 py-3 rounded-2xl bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-100 dark:border-emerald-800/50 text-emerald-700 dark:text-emerald-400 text-sm font-bold flex items-center gap-2">
-        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
-        Nota berhasil diperbarui.
-    </div>
+        <div class="alert alert-success mb-5" role="status">Perubahan nota tersimpan. Stok barang sudah disesuaikan.</div>
     @endif
 
-    <header class="flex items-center gap-3 mb-6">
-        <a href="{{ route('report.index') }}"
-           class="w-10 h-10 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-400 hover:text-indigo-500 transition-colors shadow-sm">
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"></path></svg>
-        </a>
-        <div class="flex-1">
-            <h1 class="text-2xl font-black text-slate-900 dark:text-white tracking-tight">{{ $transaction->invoice_number }}</h1>
-            <p class="text-xs font-bold text-slate-400">
-                {{ $transaction->created_at->format('d M Y, H:i') }}
-                · Kasir: {{ $transaction->user->name ?? '—' }}
-                @if ($transaction->customer_name)
-                    · <span class="text-indigo-500">{{ $transaction->customer_name }}</span>
-                @endif
-            </p>
+    <div class="page-head">
+        <div class="flex items-start gap-3">
+            <a href="{{ route('report.index') }}" class="btn btn-secondary btn-icon" aria-label="Kembali ke Laporan Penjualan">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+            </a>
+            <div>
+                <h1 class="page-title">Nota {{ $transaction->invoice_number }}</h1>
+                <p class="page-desc">{{ $transaction->created_at->translatedFormat('d M Y, H.i') }} · Kasir {{ $transaction->user->name ?? '-' }}</p>
+            </div>
         </div>
-
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap gap-2">
             @if ($transaction->status !== 'void' && Auth::user()?->isAdmin())
-            <a href="{{ route('pos.edit', $transaction) }}"
-               class="px-4 py-2.5 rounded-xl font-bold text-sm text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-900/30 hover:bg-amber-100 border border-amber-100 dark:border-amber-800/50 transition-colors flex items-center gap-1.5">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
-                Edit Nota
-            </a>
+                <a href="{{ route('pos.edit', $transaction) }}" class="btn btn-secondary">Ubah nota</a>
             @endif
-
-            {{--
-                FIX CETAK: Buka halaman /pos/transactions/{id}/print di tab baru.
-                Halaman itu TIDAK pakai layout aplikasi — isinya HANYA struk thermal.
-                Browser langsung print tanpa ada background biru, sidebar, dll.
-            --}}
-            <a href="{{ route('pos.print', $transaction) }}"
-               target="_blank"
-               class="px-4 py-2.5 rounded-xl font-bold text-sm text-white bg-slate-900 dark:bg-indigo-500 hover:bg-indigo-600 transition-colors flex items-center gap-1.5 shadow-sm">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
-                Cetak Struk
-            </a>
-        </div>
-    </header>
-
-    <div class="flex-1 overflow-y-auto hide-scrollbar">
-        <div class="grid grid-cols-3 gap-5 max-w-4xl">
-
-            {{-- Daftar item --}}
-            <div class="col-span-2 bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700 rounded-[24px] p-5 shadow-sm">
-                <h3 class="font-bold text-slate-800 dark:text-white mb-4">Rincian Item</h3>
-                <div class="flex flex-col divide-y divide-slate-50 dark:divide-slate-700/50">
-                    @foreach ($transaction->items as $item)
-                        <div class="flex justify-between items-center py-3">
-                            <div>
-                                <p class="text-sm font-bold text-slate-800 dark:text-white">{{ $item->product_name }}</p>
-                                <p class="text-xs text-slate-400 font-semibold">
-                                    {{ rtrim(rtrim(number_format($item->quantity, 2, '.', ''), '0'), '.') }} {{ $item->unit }}
-                                    × Rp {{ number_format($item->price, 0, ',', '.') }}
-                                </p>
-                            </div>
-                            <p class="text-sm font-black text-slate-800 dark:text-white">Rp {{ number_format($item->subtotal, 0, ',', '.') }}</p>
-                        </div>
-                    @endforeach
-                </div>
-            </div>
-
-            {{-- Kolom kanan --}}
-            <div class="flex flex-col gap-4">
-                @if ($transaction->customer_name)
-                <div class="bg-indigo-50 dark:bg-indigo-900/20 border border-indigo-100 dark:border-indigo-800/50 rounded-[24px] p-5 shadow-sm">
-                    <div class="flex items-center gap-2 mb-2">
-                        <svg class="w-4 h-4 text-indigo-500 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
-                        <h3 class="font-bold text-indigo-800 dark:text-indigo-300 text-xs uppercase tracking-wider">Pelanggan</h3>
-                    </div>
-                    <p class="font-black text-slate-900 dark:text-white text-base">{{ $transaction->customer_name }}</p>
-                </div>
-                @endif
-
-                <div class="bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700 rounded-[24px] p-5 shadow-sm h-fit">
-                    <h3 class="font-bold text-slate-800 dark:text-white mb-4">Pembayaran</h3>
-                    <div class="flex flex-col gap-2 text-sm">
-                        <div class="flex justify-between">
-                            <span class="text-slate-400 font-semibold">Subtotal</span>
-                            <span class="font-bold text-slate-800 dark:text-white">Rp {{ number_format($transaction->subtotal, 0, ',', '.') }}</span>
-                        </div>
-                        <div class="flex justify-between">
-                            <span class="text-slate-400 font-semibold">Pajak (11%)</span>
-                            <span class="font-bold text-slate-800 dark:text-white">Rp {{ number_format($transaction->tax, 0, ',', '.') }}</span>
-                        </div>
-                        <div class="flex justify-between pt-2 border-t border-slate-100 dark:border-slate-700">
-                            <span class="text-slate-600 dark:text-slate-300 font-bold">Total</span>
-                            <span class="font-black text-indigo-500">Rp {{ number_format($transaction->total, 0, ',', '.') }}</span>
-                        </div>
-                        <div class="flex justify-between">
-                            <span class="text-slate-400 font-semibold">Metode</span>
-                            <span class="font-bold text-slate-800 dark:text-white uppercase">{{ $transaction->payment_method }}</span>
-                        </div>
-                        <div class="flex justify-between">
-                            <span class="text-slate-400 font-semibold">Dibayar</span>
-                            <span class="font-bold text-slate-800 dark:text-white">Rp {{ number_format($transaction->paid_amount, 0, ',', '.') }}</span>
-                        </div>
-                        <div class="flex justify-between">
-                            <span class="text-slate-400 font-semibold">Kembalian</span>
-                            <span class="font-bold text-slate-800 dark:text-white">Rp {{ number_format($transaction->change_amount, 0, ',', '.') }}</span>
-                        </div>
-                    </div>
-                </div>
-            </div>
+            {{-- Struk dibuka di tab baru: halaman itu hanya berisi struk, tanpa menu aplikasi. --}}
+            <a href="{{ route('pos.print', $transaction) }}" target="_blank" class="btn btn-primary">Cetak struk</a>
         </div>
     </div>
 
-</main>
+    <div class="grid lg:grid-cols-3 gap-5">
+        <div class="card lg:col-span-2">
+            <div class="card-header"><h2 class="card-title">Barang yang dibeli</h2></div>
+            <div class="table-wrap border-0 rounded-none">
+                <table class="tbl">
+                    <thead>
+                        <tr>
+                            <th>Barang</th>
+                            <th class="num">Jumlah</th>
+                            <th class="num">Harga satuan</th>
+                            <th class="num">Subtotal</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach ($transaction->items as $item)
+                            <tr>
+                                <td class="font-medium">{{ $item->product_name }}</td>
+                                <td class="num whitespace-nowrap">{{ $angka($item->quantity) }} {{ $item->unit }}</td>
+                                <td class="num">{{ $rp($item->price) }}</td>
+                                <td class="num font-semibold">{{ $rp($item->subtotal) }}</td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="flex flex-col gap-5">
+            <div class="card card-body">
+                <div class="label mb-1">Pelanggan</div>
+                <div class="font-semibold">{{ $transaction->customer_name ?: 'Tidak dicatat' }}</div>
+                @if ($transaction->customer_id)
+                    <a href="{{ route('customer.show', $transaction->customer_id) }}" class="text-sm text-brand hover:underline mt-1 inline-block">Lihat data pelanggan</a>
+                @endif
+            </div>
+
+            <div class="card">
+                <div class="card-header"><h2 class="card-title">Pembayaran</h2></div>
+                <dl class="card-body text-sm flex flex-col gap-2">
+                    <div class="flex justify-between text-muted"><dt>Subtotal</dt><dd class="money">{{ $rp($transaction->subtotal) }}</dd></div>
+                    <div class="flex justify-between text-muted"><dt>PPN 11%</dt><dd class="money">{{ $rp($transaction->tax) }}</dd></div>
+                    <div class="flex justify-between font-semibold text-base pt-2 border-t border-line"><dt>Total</dt><dd class="money">{{ $rp($transaction->total) }}</dd></div>
+                    <div class="flex justify-between"><dt class="text-muted">Cara bayar</dt><dd>{{ $transaction->paymentLabel() }}</dd></div>
+                    <div class="flex justify-between"><dt class="text-muted">Dibayar</dt><dd class="money">{{ $rp($transaction->paid_amount) }}</dd></div>
+                    @if ((float) $transaction->change_amount > 0)
+                        <div class="flex justify-between"><dt class="text-muted">Kembalian</dt><dd class="money">{{ $rp($transaction->change_amount) }}</dd></div>
+                    @endif
+                    @if ($sisaPiutang > 0)
+                        <div class="flex justify-between text-danger font-medium"><dt>Sisa piutang</dt><dd class="money">{{ $rp($sisaPiutang) }}</dd></div>
+                    @endif
+                </dl>
+            </div>
+
+            @if ($transaction->note)
+                <div class="card card-body">
+                    <div class="label mb-1">Catatan</div>
+                    <p class="text-sm">{{ $transaction->note }}</p>
+                </div>
+            @endif
+        </div>
+    </div>
+</div>
 @endsection

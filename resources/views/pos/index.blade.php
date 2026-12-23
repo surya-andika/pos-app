@@ -1,249 +1,223 @@
 @extends('layouts.app')
 
-@section('title', 'Terminal Kasir')
+@section('title', 'Kasir')
 <?php $activeMenu = 'pos'; ?>
 
 @section('content')
+@php
+    $labelBayar = ['cash' => 'Tunai', 'qris' => 'QRIS', 'transfer' => 'Transfer', 'debit' => 'Kartu debit'];
+@endphp
+<div x-data="posCart" @keydown.window="handleKeydown" class="lg:h-screen flex min-w-0">
 
-<div x-data="posCart" @keydown.window="handleKeydown" class="flex-1 h-full flex gap-4 min-w-0">
-
-    {{-- ===================== AREA KATALOG ===================== --}}
-    <main class="flex-1 h-full flex flex-col min-w-0">
-
-        <header class="flex justify-between items-center mb-4">
-            <div>
-                <h1 class="text-[28px] font-black text-slate-900 dark:text-white tracking-tight leading-tight">Dinda Perabot.</h1>
-                <p class="text-xs font-bold text-slate-400 mt-1" x-text="currentTime"></p>
-            </div>
-            <div class="flex gap-2 items-end">
-                <form action="{{ route('pos.index') }}" method="GET" class="relative">
-                    <svg class="w-5 h-5 absolute left-4 top-2.5 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
-                    <input type="text" id="searchInput" name="q" value="{{ request('q') }}" placeholder="Cari bahan (Tekan '/')"
-                           class="w-64 pl-11 pr-4 py-2.5 bg-slate-50 dark:bg-slate-800 border border-transparent dark:border-slate-700 rounded-2xl focus:outline-none focus:border-indigo-500 font-semibold text-sm transition-all shadow-sm dark:text-white dark:placeholder-slate-500">
+    {{-- ===================== DAFTAR BARANG ===================== --}}
+    <section class="flex-1 min-w-0 flex flex-col lg:h-screen">
+        <div class="px-4 sm:px-6 pt-5 pb-3 flex flex-col gap-4">
+            <div class="flex flex-wrap items-end justify-between gap-3">
+                <div>
+                    <h1 class="text-[28px] font-bold leading-tight tracking-tight">Dinda Perabot.</h1>
+                    <p class="text-xs font-bold text-subtle mt-1" x-text="currentTime"></p>
+                </div>
+                <form action="{{ route('pos.index') }}" method="GET" class="w-full sm:w-96" role="search">
+                    @if (request('category'))<input type="hidden" name="category" value="{{ request('category') }}">@endif
+                    <label for="searchInput" class="sr-only">Cari barang</label>
+                    <div class="relative">
+                        <svg class="w-4 h-4 absolute left-4 top-3.5 text-subtle" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" d="M21 21l-5-5m2-6a8 8 0 11-16 0 8 8 0 0116 0z"/></svg>
+                        <input type="search" id="searchInput" name="q" value="{{ request('q') }}" placeholder="Cari barang atau pindai kode (tekan /)" class="input pl-10 h-11 rounded-full">
+                    </div>
                 </form>
             </div>
-        </header>
-
-        {{-- Filter Kategori --}}
-        <div class="flex gap-2 mb-4 overflow-x-auto pb-1 hide-scrollbar">
-            @foreach ($categories as $cat)
-                <a href="{{ route('pos.index', $cat['value'] ? ['category' => $cat['value']] : []) }}"
-                   class="flex items-center gap-2 px-4 py-1.5 rounded-full cursor-pointer transition-all border {{ request('category') == $cat['value'] ? 'bg-slate-900 dark:bg-indigo-500 text-white border-slate-900 dark:border-indigo-500 shadow-md' : 'bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-400 shadow-sm' }}">
-                    <span class="text-sm">{{ $cat['icon'] }}</span>
-                    <span class="text-xs font-bold whitespace-nowrap">{{ $cat['label'] }}</span>
-                </a>
-            @endforeach
-        </div>
-
-        {{-- Panel Antrean Aktif --}}
-        @if ($queue->count())
-        <div class="mb-4 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-700/50 rounded-2xl p-3">
-            <div class="flex items-center gap-2 mb-2">
-                <span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
-                <h3 class="text-xs font-black text-amber-700 dark:text-amber-400 uppercase tracking-wider">Sedang Disiapkan ({{ $queue->count() }})</h3>
-            </div>
-            <div class="flex gap-2 overflow-x-auto hide-scrollbar pb-1">
-                @foreach ($queue as $q)
-                <div class="shrink-0 bg-white dark:bg-slate-800 rounded-xl border border-amber-200 dark:border-amber-700/50 p-2.5 min-w-[160px] shadow-sm">
-                    <div class="flex justify-between items-start mb-1">
-                        <p class="text-[10px] font-black text-amber-600 dark:text-amber-400">{{ $q->invoice_number }}</p>
-                        <span class="text-[9px] font-bold text-slate-400">{{ $q->created_at->format('H:i') }}</span>
-                    </div>
-                    <p class="text-xs font-bold text-slate-800 dark:text-white truncate mb-1">{{ $q->customer_name ?? 'Tanpa nama' }}</p>
-                    <p class="text-[10px] text-slate-400 font-semibold mb-2">{{ $q->items->count() }} item · Rp {{ number_format($q->total, 0, ',', '.') }}</p>
-                    <div class="flex gap-1.5">
-                        <button type="button" @click="$dispatch('open-queue-modal', { id: {{ $q->id }} })"
-                                class="flex-1 py-1 bg-white dark:bg-slate-700 border border-amber-300 dark:border-amber-700/50 text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-900/30 text-[10px] font-bold rounded-lg transition-colors">
-                            👁 Lihat / Edit
-                        </button>
-                        <button onclick="completeQueue({{ $q->id }}, '{{ $q->invoice_number }}', this)"
-                                class="flex-1 py-1 bg-amber-500 hover:bg-amber-600 text-white text-[10px] font-bold rounded-lg transition-colors">
-                            ✓ Selesai
-                        </button>
-                    </div>
-                </div>
+            <nav class="flex gap-2 overflow-x-auto -mx-1 px-1 pb-1" aria-label="Kategori">
+                @foreach ($categories as $cat)
+                    @php $aktif = request('category') == $cat['value']; @endphp
+                    <a href="{{ route('pos.index', array_filter(['category' => $cat['value'], 'q' => request('q')])) }}"
+                       class="pill {{ $aktif ? 'pill-active' : '' }}" @if ($aktif) aria-current="page" @endif><x-ikon-kategori :kategori="$cat['value']" :semua="! $cat['value']" class="w-4 h-4" />{{ $cat['label'] }}</a>
                 @endforeach
-            </div>
-        </div>
-        @endif
-
-        <div class="flex justify-between items-end mb-2 px-1">
-            <h2 class="text-lg font-bold text-slate-900 dark:text-white">Bahan Tersedia</h2>
-            <span class="text-xs font-bold text-indigo-500 dark:text-indigo-400 cursor-pointer">Lihat Semua →</span>
+            </nav>
         </div>
 
-        {{-- Grid Produk --}}
-        <div class="flex-1 overflow-y-auto pb-4 pr-2 hide-scrollbar">
-            <div class="grid grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-4">
-                @forelse ($products as $product)
-                    <div class="bg-white dark:bg-slate-800 border {{ $product->stock <= $product->min_stock ? 'border-red-300 dark:border-red-500/50 bg-red-50/30 dark:bg-red-900/10' : 'border-slate-100 dark:border-slate-700' }} rounded-[20px] p-3 shadow-sm hover:shadow-md transition-all group flex flex-col">
-                        <div class="w-full h-28 bg-slate-50 dark:bg-slate-700/50 rounded-[14px] mb-3 flex items-center justify-center relative overflow-hidden group-hover:bg-indigo-50/50 dark:group-hover:bg-slate-700 transition-colors">
-                            @if ($product->stock <= $product->min_stock)
-                                <div class="absolute top-2 right-2 bg-red-500 text-white text-[9px] font-bold px-2 py-0.5 rounded shadow-sm z-10 animate-pulse">Sisa {{ $product->stock }}</div>
-                            @endif
-                            @if ($product->image)
-                                <img src="{{ asset('storage/' . $product->image) }}" alt="{{ $product->name }}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500">
-                            @else
-                                <span class="text-3xl opacity-50">{{ $product->category === 'Busa' ? '🧽' : ($product->category === 'Kain' ? '🧵' : '📦') }}</span>
-                            @endif
+        <div class="flex-1 overflow-y-auto px-4 sm:px-6 py-5 pb-28 lg:pb-6 flex flex-col gap-5">
+            {{-- Pesanan yang sudah dibayar, barangnya sedang disiapkan --}}
+            @if ($queue->count())
+            <div class="card">
+                <div class="card-header py-3">
+                    <h2 class="card-title flex items-center gap-2"><span class="badge badge-warning"><span class="badge-dot"></span>{{ $queue->count() }}</span> Pesanan sedang disiapkan</h2>
+                    <span class="hint">Sudah dibayar, barang belum diserahkan ke pembeli</span>
+                </div>
+                <div class="flex gap-3 overflow-x-auto p-4">
+                    @foreach ($queue as $q)
+                    <div class="queue-card shrink-0 w-56 rounded-md border border-line p-3 flex flex-col gap-2">
+                        <div class="flex justify-between items-baseline gap-2">
+                            <span class="text-xs font-semibold text-muted">{{ $q->invoice_number }}</span>
+                            <span class="text-xs text-subtle">{{ $q->created_at->format('H.i') }}</span>
                         </div>
-                        <div class="flex-1 flex flex-col px-1">
-                            <h3 class="font-bold text-[13px] text-slate-800 dark:text-white leading-tight mb-1 line-clamp-2">{{ $product->name }}</h3>
-                            <p class="text-[10px] font-medium text-slate-400 dark:text-slate-500 mb-2 line-clamp-1">{{ $product->description }}</p>
-                            <div class="flex justify-between items-end mt-auto pt-2 border-t border-slate-50 dark:border-slate-700/50">
-                                <div>
-                                    <p class="text-[9px] font-semibold text-slate-400 dark:text-slate-500 mb-0.5">Rp / {{ $product->unit }}</p>
-                                    <p class="text-sm font-black text-slate-900 dark:text-white leading-none">{{ number_format($product->price, 0, ',', '.') }}</p>
-                                </div>
-                                <button type="button"
-                                        data-id="{{ $product->id }}" data-sku="{{ $product->sku ?? $product->id }}" data-name="{{ $product->name }}" data-price="{{ $product->price }}" data-unit="{{ $product->unit }}" data-unit-type="{{ $product->unit_type }}" data-stock="{{ $product->stock }}"
-                                        @click="addItem($event.currentTarget.dataset)"
-                                        {{ $product->stock <= 0 ? 'disabled' : '' }}
-                                        class="w-8 h-8 bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 rounded-[10px] flex items-center justify-center hover:bg-indigo-500 hover:text-white dark:hover:bg-indigo-500 transition-colors disabled:opacity-40 disabled:cursor-not-allowed shrink-0 active:scale-95">
-                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"></path></svg>
-                                </button>
-                            </div>
+                        <div class="font-medium truncate">{{ $q->customer_name ?? 'Tanpa nama' }}</div>
+                        <div class="text-xs text-muted">{{ $q->items->count() }} barang · Rp{{ number_format($q->total, 0, ',', '.') }}</div>
+                        <div class="flex gap-2">
+                            <button type="button" @click="$dispatch('open-queue-modal', { id: {{ $q->id }} })" class="btn btn-secondary btn-sm flex-1">Lihat</button>
+                            <button type="button" onclick="completeQueue({{ $q->id }}, '{{ $q->invoice_number }}', this)" class="btn btn-primary btn-sm flex-1">Sudah diserahkan</button>
                         </div>
                     </div>
+                    @endforeach
+                </div>
+            </div>
+            @endif
+
+            <div class="flex items-baseline justify-between gap-3">
+                <h2 class="text-base font-semibold">{{ request('category') ?: 'Barang tersedia' }}</h2>
+                <span class="hint">{{ $products->count() }} barang{{ request('q') ? ' untuk "'.request('q').'"' : '' }}</span>
+            </div>
+
+            <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3">
+                @forelse ($products as $product)
+                    @php
+                        $habis = $product->stock <= 0;
+                        $menipis = ! $habis && $product->stock <= $product->min_stock;
+                        $stokTampil = rtrim(rtrim(number_format($product->stock, 2, ',', '.'), '0'), ',');
+                    @endphp
+                    <button type="button"
+                            data-id="{{ $product->id }}" data-sku="{{ $product->sku ?? $product->id }}" data-name="{{ $product->name }}" data-price="{{ $product->price }}" data-unit="{{ $product->unit }}" data-unit-type="{{ $product->unit_type }}" data-stock="{{ $product->stock }}"
+                            @click="addItem($event.currentTarget.dataset)" @disabled($habis)
+                            class="group card text-left p-3 flex flex-col gap-2 hover:border-brand hover:shadow-md transition-all disabled:opacity-60 disabled:cursor-not-allowed disabled:hover:border-line"
+                            aria-label="Tambah {{ $product->name }} ke keranjang">
+                        <div class="relative w-full h-28 rounded-md bg-surface-2 grid place-items-center overflow-hidden">
+                            @if ($product->image)
+                                <img src="{{ asset('storage/' . $product->image) }}" alt="" class="w-full h-full object-cover">
+                            @else
+                                <x-ikon-kategori :kategori="$product->category" class="w-10 h-10 text-subtle" />
+                            @endif
+                            @if ($habis)
+                                <span class="badge badge-danger absolute top-2 right-2">Habis</span>
+                            @elseif ($menipis)
+                                <span class="badge badge-warning absolute top-2 right-2">Sisa {{ $stokTampil }}</span>
+                            @endif
+                        </div>
+                        <div class="flex-1 flex flex-col gap-1 min-w-0">
+                            <span class="font-medium leading-snug line-clamp-2">{{ $product->name }}</span>
+                            <span class="text-xs text-subtle">{{ $product->category ?: 'Tanpa kategori' }}</span>
+                        </div>
+                        <div class="flex items-end justify-between gap-2 pt-2 border-t border-line">
+                            <div class="min-w-0">
+                                <div class="text-xs text-subtle">per {{ $product->unit }} · stok {{ $stokTampil }}</div>
+                                <div class="text-base font-bold money">Rp{{ number_format($product->price, 0, ',', '.') }}</div>
+                            </div>
+                            <span class="w-9 h-9 shrink-0 rounded-md bg-surface-2 text-muted grid place-items-center group-enabled:group-hover:bg-brand group-enabled:group-hover:text-on-brand transition-colors" aria-hidden="true">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path stroke-linecap="round" d="M12 5v14M5 12h14"/></svg>
+                            </span>
+                        </div>
+                    </button>
                 @empty
-                    <div class="col-span-full flex flex-col items-center justify-center text-slate-400 dark:text-slate-600 py-16">
-                        <svg class="w-16 h-16 mb-4 opacity-20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"></path></svg>
-                        <p class="font-bold text-lg">Bahan tidak ditemukan.</p>
+                    <div class="col-span-full card empty">
+                        <p class="font-medium text-ink">Barang tidak ditemukan</p>
+                        <p class="text-sm">Coba kata lain, atau pilih kategori "Semua".</p>
                     </div>
                 @endforelse
             </div>
         </div>
-    </main>
+    </section>
 
-    {{-- ===================== AREA KERANJANG ===================== --}}
+    {{-- ===================== KERANJANG ===================== --}}
+    <div x-show="cartOpen" x-cloak x-transition.opacity class="fixed inset-0 z-40 bg-overlay lg:hidden" @click="cartOpen = false"></div>
     <x-cart />
 
-    {{-- Modal lihat/edit nota untuk pesanan yang sedang disiapkan (queue_status = paid) --}}
+    {{-- Bilah bawah di HP --}}
+    <div class="lg:hidden fixed inset-x-0 bottom-0 z-30 bg-surface border-t border-line px-4 py-3 flex items-center gap-3"
+         style="padding-bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px))">
+        <div class="flex-1 min-w-0">
+            <div class="text-xs text-subtle"><span x-text="items.length"></span> barang di keranjang</div>
+            <div class="font-semibold money" x-text="'Rp' + formatRupiah(total)"></div>
+        </div>
+        <button type="button" class="btn btn-secondary" @click="cartOpen = true">Lihat keranjang</button>
+    </div>
+
+    {{-- Jendela lihat/ubah pesanan yang sedang disiapkan --}}
     <x-queue-modal :queue="$queue" :products="$allProducts" />
 
-    {{-- ===================== MODAL PEMBAYARAN ===================== --}}
-    <div x-show="showModal" x-cloak class="absolute inset-0 z-50 flex items-center justify-center bg-slate-900/40 dark:bg-black/60 backdrop-blur-sm rounded-[32px]" @keydown.escape.window="showModal = false">
-        <div class="bg-white dark:bg-slate-800 w-[420px] rounded-[28px] p-7 shadow-2xl border dark:border-slate-700" @click.outside="showModal = false" x-transition.scale.origin.center>
-
+    {{-- ===================== PEMBAYARAN ===================== --}}
+    <div x-show="showModal" x-cloak class="modal-backdrop" @keydown.escape.window="showModal = false">
+        <div class="modal-panel" @click.outside="showModal = false" role="dialog" aria-modal="true" aria-labelledby="judulBayar">
             <template x-if="!result">
                 <div>
-                    <h3 class="text-xl font-bold text-slate-900 dark:text-white mb-1">Proses Pembayaran</h3>
-                    <p class="text-xs font-semibold text-slate-400 mb-4">Selesaikan transaksi keranjang aktif.</p>
-
-                    {{-- Data Pelanggan --}}
-                    <div class="flex gap-3 mb-4">
-                        <div class="flex-1">
-                            <label class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1 block">
-                                Nama Pelanggan <span x-show="paidAmount < total" x-cloak class="text-red-500">*</span>
-                            </label>
-                            <input type="text" x-model="customerName" @input="customerId = null" placeholder="Umum / Kosongkan"
-                                   :class="paidAmount < total && !customerName.trim() ? 'border-red-300 dark:border-red-700' : 'border-slate-200 dark:border-slate-700'"
-                                   class="w-full px-3 py-2 bg-slate-50 dark:bg-slate-900 border rounded-lg text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500">
+                    <div class="card-header">
+                        <h3 id="judulBayar" class="card-title">Pembayaran</h3>
+                        <button type="button" class="btn btn-ghost btn-icon btn-sm" @click="showModal = false" aria-label="Tutup">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" d="M6 6l12 12M18 6L6 18"/></svg>
+                        </button>
+                    </div>
+                    <div class="card-body flex flex-col gap-4">
+                        <div class="flex items-baseline justify-between rounded-md bg-surface-2 border border-line px-4 py-3">
+                            <span class="text-sm text-muted">Total yang harus dibayar</span>
+                            <span class="text-xl font-semibold money" x-text="'Rp' + formatRupiah(total)"></span>
                         </div>
-                        <div class="flex-1">
-                            <label class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1 block">
-                                No. Handphone <span x-show="paidAmount < total" x-cloak class="text-red-500">*</span>
-                            </label>
-                            <input type="text" x-model="customerPhone" @input="customerId = null" placeholder="08..."
-                                   :class="paidAmount < total && !customerPhone.trim() ? 'border-red-300 dark:border-red-700' : 'border-slate-200 dark:border-slate-700'"
-                                   class="w-full px-3 py-2 bg-slate-50 dark:bg-slate-900 border rounded-lg text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500">
+
+                        <div class="field">
+                            <span class="label">Cara bayar</span>
+                            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                                @foreach ($labelBayar as $kode => $nama)
+                                    <button type="button" @click="paymentMethod = '{{ $kode }}'" class="btn btn-sm"
+                                            :class="paymentMethod === '{{ $kode }}' ? 'btn-primary' : 'btn-secondary'">{{ $nama }}</button>
+                                @endforeach
+                            </div>
+                        </div>
+
+                        <div class="field">
+                            <label for="uangDiterima" class="label">Uang diterima</label>
+                            <input type="text" id="uangDiterima" x-model="formattedPaidAmount" @input="updatePaidAmount($event.target.value)" @focus="$event.target.select()"
+                                   inputmode="numeric" placeholder="0" class="input h-12 text-lg font-semibold money">
+                            <div class="grid grid-cols-4 gap-2">
+                                <button type="button" @click="setPaidAmount(Math.round(total))" class="btn btn-secondary btn-sm">Uang pas</button>
+                                <button type="button" @click="setPaidAmount(50000)" class="btn btn-secondary btn-sm">Rp50.000</button>
+                                <button type="button" @click="setPaidAmount(100000)" class="btn btn-secondary btn-sm">Rp100.000</button>
+                                <button type="button" @click="setPaidAmount(200000)" class="btn btn-secondary btn-sm">Rp200.000</button>
+                            </div>
+                        </div>
+
+                        <div class="flex items-baseline justify-between text-sm font-semibold" :class="paidAmount >= total ? 'text-success' : 'text-danger'">
+                            <span x-text="paidAmount >= total ? 'Kembalian' : 'Kurang'"></span>
+                            <span class="money" x-text="'Rp' + formatRupiah(Math.abs(paidAmount - total))"></span>
+                        </div>
+
+                        <div x-show="paidAmount < total" x-cloak class="alert alert-info">
+                            <span>Kekurangan <b x-text="'Rp' + formatRupiah(total - paidAmount)"></b> akan dicatat sebagai piutang pelanggan. Isi nama dan nomor HP pelanggan.</span>
+                        </div>
+
+                        <div class="grid sm:grid-cols-2 gap-3">
+                            <div class="field">
+                                <label for="bayarNama" class="label">Nama pelanggan <span x-show="paidAmount < total" x-cloak class="text-danger">(wajib)</span></label>
+                                <input type="text" id="bayarNama" x-model="customerName" @input="customerId = null" placeholder="Boleh dikosongkan" class="input"
+                                       :class="paidAmount < total && !customerName.trim() ? 'input-error' : ''">
+                            </div>
+                            <div class="field">
+                                <label for="bayarHp" class="label">Nomor HP <span x-show="paidAmount < total" x-cloak class="text-danger">(wajib)</span></label>
+                                <input type="tel" id="bayarHp" x-model="customerPhone" @input="customerId = null" placeholder="08..." class="input"
+                                       :class="paidAmount < total && !customerPhone.trim() ? 'input-error' : ''">
+                            </div>
                         </div>
                     </div>
-
-                    {{-- Peringatan kurang bayar --}}
-                    <div x-show="paidAmount < total && paidAmount > 0" x-cloak
-                         class="mb-3 px-3 py-2 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-700/50 rounded-xl text-xs font-semibold text-amber-700 dark:text-amber-400">
-                        ⚠️ Kurang bayar <span x-text="'Rp ' + formatRupiah(total - paidAmount)"></span> akan dicatat sebagai utang pelanggan.
-                        Nama &amp; No. HP wajib diisi sebagai identitas penjamin utang.
-                    </div>
-
-                    <div class="bg-slate-50 dark:bg-slate-900/50 rounded-2xl p-4 mb-4 border border-slate-100 dark:border-slate-700">
-                        <div class="flex justify-between text-lg font-black text-slate-900 dark:text-white"><span>Total Tagihan</span><span x-text="formatRupiah(total)"></span></div>
-                    </div>
-
-                    <label class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2 block">Metode Bayar</label>
-                    <div class="grid grid-cols-4 gap-2 mb-4">
-                        <template x-for="m in ['cash','qris','transfer','debit']" :key="m">
-                            <button type="button" @click="paymentMethod = m"
-                                    :class="paymentMethod === m ? 'bg-indigo-500 text-white shadow-md' : 'bg-slate-100 dark:bg-slate-700 text-slate-500 dark:text-slate-300'"
-                                    class="py-2 rounded-xl text-xs font-bold uppercase transition-all" x-text="m"></button>
-                        </template>
-                    </div>
-
-                    {{-- FIX: Input format titik ribuan otomatis --}}
-                    <label class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2 block">Uang Diterima</label>
-                    <input type="text" x-model="formattedPaidAmount"
-                           @input="updatePaidAmount($event.target.value)"
-                           @focus="$event.target.select()"
-                           inputmode="numeric"
-                           placeholder="0"
-                           class="w-full mb-2 px-4 py-3 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl font-bold text-lg text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500">
-
-                    <div class="flex gap-2 mb-4">
-                        <button type="button" @click="setPaidAmount(Math.round(total))"
-                                class="flex-1 py-1.5 bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 rounded-lg text-xs font-bold hover:bg-indigo-100 dark:hover:bg-indigo-800 transition-colors border border-indigo-100 dark:border-indigo-800/50">Uang Pas</button>
-                        <button type="button" @click="setPaidAmount(50000)"
-                                class="flex-1 py-1.5 bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 rounded-lg text-xs font-bold hover:bg-slate-200 transition-colors">50k</button>
-                        <button type="button" @click="setPaidAmount(100000)"
-                                class="flex-1 py-1.5 bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 rounded-lg text-xs font-bold hover:bg-slate-200 transition-colors">100k</button>
-                        <button type="button" @click="setPaidAmount(200000)"
-                                class="flex-1 py-1.5 bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 rounded-lg text-xs font-bold hover:bg-slate-200 transition-colors">200k</button>
-                    </div>
-
-                    <div class="flex justify-between text-sm font-bold mb-1 px-1"
-                         :class="paidAmount >= total ? 'text-emerald-500' : 'text-red-400'">
-                        <span x-text="paidAmount >= total ? 'Kembalian' : 'Kurang Bayar'"></span>
-                        <span x-text="'Rp ' + formatRupiah(Math.abs(paidAmount - total))"></span>
-                    </div>
-
-                    <div class="flex gap-3 mt-4">
-                        <button type="button" @click="showModal = false"
-                                class="w-1/3 py-3 rounded-xl font-bold text-slate-500 dark:text-slate-300 bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 transition-colors">Batal</button>
-                        {{-- Tombol aktif meski kurang bayar, asal nama & no. HP pelanggan sudah diisi --}}
-                        <button type="button" @click="checkout()"
-                                :disabled="processing || (paidAmount < total && (!customerName.trim() || !customerPhone.trim()))"
-                                class="w-2/3 py-3 rounded-xl font-bold text-white bg-slate-900 dark:bg-indigo-500 hover:bg-indigo-600 transition-colors disabled:opacity-40 flex items-center justify-center gap-2 shadow-md">
-                            <svg x-show="processing" x-cloak class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4l3-3-3-3v2a8 8 0 100 16v-2"></path></svg>
-                            <span x-text="processing ? 'Memproses...' : (paidAmount < total ? 'Catat + Utang' : 'Konfirmasi & Cetak')"></span>
+                    <div class="flex gap-3 px-5 py-4 border-t border-line">
+                        <button type="button" @click="showModal = false" class="btn btn-secondary">Batal</button>
+                        <button type="button" @click="checkout()" class="btn btn-primary flex-1"
+                                :disabled="processing || (paidAmount < total && (!customerName.trim() || !customerPhone.trim()))">
+                            <span x-text="processing ? 'Menyimpan...' : (paidAmount < total ? 'Simpan, sisanya jadi piutang' : 'Simpan transaksi')"></span>
                         </button>
                     </div>
                 </div>
             </template>
 
             <template x-if="result">
-                <div class="text-center py-4">
-                    <div class="w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4"
-                         :class="result.has_debt ? 'bg-amber-100 dark:bg-amber-900/40' : 'bg-emerald-100 dark:bg-emerald-900/50'">
-                        <svg x-show="!result.has_debt" class="w-8 h-8 text-emerald-500" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"></path></svg>
-                        <svg x-show="result.has_debt" class="w-8 h-8 text-amber-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
-                    </div>
-                    <h3 class="text-xl font-bold text-slate-900 dark:text-white mb-1"
-                        x-text="result.has_debt ? 'Transaksi + Utang Tercatat' : 'Berhasil!'"></h3>
-                    <p class="text-xs font-semibold text-slate-400 mb-1" x-text="result.invoice_number"></p>
-                    <p x-show="result.has_debt" class="text-xs font-bold text-amber-600 dark:text-amber-400 mb-4"
-                       x-text="'Utang: Rp ' + formatRupiah(result.debt_amount)"></p>
-                    <div class="flex gap-2 mt-6">
-                        <button type="button" @click="printReceipt()"
-                                class="flex-1 py-3 rounded-xl font-bold text-white bg-indigo-500 hover:bg-indigo-600 transition-colors text-sm shadow-md">Cetak Struk</button>
-                        <button type="button" @click="closeModal()"
-                                class="flex-1 py-3 rounded-xl font-bold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 transition-colors text-sm">Transaksi Baru</button>
+                <div class="card-body flex flex-col items-center gap-3 text-center py-8">
+                    <span class="badge" :class="result.has_debt ? 'badge-warning' : 'badge-success'" x-text="result.has_debt ? 'Tersimpan, ada piutang' : 'Tersimpan'"></span>
+                    <h3 class="text-lg font-semibold">Transaksi <span x-text="result.invoice_number"></span></h3>
+                    <p x-show="result.has_debt" class="text-sm text-muted">Piutang pelanggan: <b class="money" x-text="'Rp' + formatRupiah(result.debt_amount)"></b></p>
+                    <div class="flex gap-3 w-full mt-3">
+                        <button type="button" @click="printReceipt()" class="btn btn-secondary flex-1">Cetak struk</button>
+                        <button type="button" @click="closeModal()" class="btn btn-primary flex-1">Transaksi baru</button>
                     </div>
                 </div>
             </template>
         </div>
     </div>
-
 </div>
 @endsection
-
-@push('styles')
-<style>
-@media print {
-    body > *:not(#receipt-print) { display: none !important; }
-    #receipt-print { display: block !important; position: static !important; width: 300px !important; }
-}
-</style>
-@endpush
 
 @push('scripts')
 <script>
@@ -251,7 +225,7 @@ const COMPLETE_URL = '{{ url("/pos/queue") }}';
 const CSRF = document.querySelector('meta[name="csrf-token"]').content;
 
 async function completeQueue(id, invoice, btn) {
-    btn.disabled = true; btn.textContent = '...';
+    btn.disabled = true; btn.textContent = 'Menyimpan...';
     try {
         const res = await fetch(`${COMPLETE_URL}/${id}/complete`, {
             method: 'PATCH',
@@ -260,9 +234,9 @@ async function completeQueue(id, invoice, btn) {
         const data = await res.json();
         if (data.success) {
             window.dispatchEvent(new CustomEvent('toast', { detail: { msg: data.message, type: 'success' } }));
-            btn.closest('.shrink-0').remove();
-        } else { btn.disabled = false; btn.textContent = '✓ Barang Diserahkan'; }
-    } catch { btn.disabled = false; btn.textContent = '✓ Barang Diserahkan'; }
+            btn.closest('.queue-card').remove();
+        } else { btn.disabled = false; btn.textContent = 'Sudah diserahkan'; }
+    } catch { btn.disabled = false; btn.textContent = 'Sudah diserahkan'; }
 }
 
 document.addEventListener('alpine:init', () => {
@@ -281,7 +255,7 @@ document.addEventListener('alpine:init', () => {
         editingName: '',
 
         taxRate: 0.11,
-        showModal: false, processing: false, result: null,
+        showModal: false, processing: false, result: null, cartOpen: false,
         paymentMethod: 'cash',
 
         // Pelanggan & Pembayaran
@@ -300,7 +274,7 @@ document.addEventListener('alpine:init', () => {
         },
         updateTime() {
             const now = new Date();
-            this.currentTime = now.toLocaleDateString('id-ID', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }) + ' — ' + now.toLocaleTimeString('id-ID');
+            this.currentTime = now.toLocaleDateString('id-ID', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }) + ', ' + now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
         },
 
         // FIX: Format titik ribuan otomatis
@@ -388,7 +362,7 @@ document.addEventListener('alpine:init', () => {
         decrement(item) { const step = item.unit_type === 'decimal' ? 0.5 : 1; const next = this.clean(item.qty - step); if (next <= 0) { this.removeItem(item.id); return; } item.qty = next; },
         updateQty(item, value) {
             let q = parseFloat(value); if (isNaN(q) || q < 0) q = 0;
-            if (q > item.stock) { q = item.stock; window.dispatchEvent(new CustomEvent('toast', { detail: { msg: `Stok maksimal: ${item.stock}`, type: 'error' } })); }
+            if (q > item.stock) { q = item.stock; window.dispatchEvent(new CustomEvent('toast', { detail: { msg: `Stok tinggal ${item.stock} ${item.unit}`, type: 'error' } })); }
             item.qty = this.clean(q); if (item.qty === 0) this.removeItem(item.id);
         },
         openNumpad(item) {
@@ -418,7 +392,7 @@ document.addEventListener('alpine:init', () => {
 
         openCheckout() {
             if (this.items.length === 0) {
-                window.dispatchEvent(new CustomEvent('toast', { detail: { msg: 'Keranjang antrean kosong!', type: 'error' } }));
+                window.dispatchEvent(new CustomEvent('toast', { detail: { msg: 'Keranjang masih kosong. Pilih barang dulu.', type: 'error' } }));
                 return;
             }
             this.result = null;
@@ -426,18 +400,19 @@ document.addEventListener('alpine:init', () => {
             this.customerName = this.activeCart.customerName || '';
             this.customerPhone = this.activeCart.customerPhone || '';
             this.setPaidAmount(Math.round(this.total));
+            this.cartOpen = false;
             this.showModal = true;
         },
 
         handleKeydown(e) {
-            if (e.key === 'Escape') { this.showModal = false; return; }
+            if (e.key === 'Escape') { this.showModal = false; this.cartOpen = false; return; }
             if (e.key === 'F2') { e.preventDefault(); this.openCheckout(); return; }
             if (e.key === '/' && e.target.tagName !== 'INPUT') { e.preventDefault(); document.getElementById('searchInput').focus(); return; }
             if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
             if (e.key.length === 1) { this.barcodeBuffer += e.key; }
             else if (e.key === 'Enter' && this.barcodeBuffer.length > 2) {
                 const btn = document.querySelector(`button[data-sku="${this.barcodeBuffer}"]`);
-                if (btn) btn.click(); else window.dispatchEvent(new CustomEvent('toast', { detail: { msg: 'Barcode tidak ditemukan', type: 'error' } }));
+                if (btn) btn.click(); else window.dispatchEvent(new CustomEvent('toast', { detail: { msg: 'Barang dengan kode itu tidak ditemukan', type: 'error' } }));
                 this.barcodeBuffer = '';
             }
             clearTimeout(this.barcodeTimer); this.barcodeTimer = setTimeout(() => { this.barcodeBuffer = ''; }, 50);
@@ -447,7 +422,7 @@ document.addEventListener('alpine:init', () => {
             if (this.processing) return;
             // Kurang bayar boleh asal nama & no. HP pelanggan sudah diisi (identitas penjamin utang)
             if (this.paidAmount < this.total && (!this.customerName.trim() || !this.customerPhone.trim())) {
-                window.dispatchEvent(new CustomEvent('toast', { detail: { msg: 'Isi nama dan nomor HP pelanggan jika pembayaran kurang!', type: 'error' } }));
+                window.dispatchEvent(new CustomEvent('toast', { detail: { msg: 'Uang kurang dari total. Isi nama dan nomor HP pelanggan supaya sisanya dicatat sebagai piutang.', type: 'error' } }));
                 return;
             }
             this.processing = true;
@@ -465,7 +440,7 @@ document.addEventListener('alpine:init', () => {
                     }),
                 });
                 const data = await res.json();
-                if (!res.ok || !data.success) throw new Error(data.message || 'Gagal diproses.');
+                if (!res.ok || !data.success) throw new Error(data.message || 'Transaksi belum tersimpan. Coba lagi.');
                 this.result = data;
             } catch (err) {
                 window.dispatchEvent(new CustomEvent('toast', { detail: { msg: err.message, type: 'error' } }));

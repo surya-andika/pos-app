@@ -47,7 +47,8 @@ class DashboardViewTest extends TestCase
 
         $response->assertOk();
         $response->assertSee($transaction->invoice_number);
-        $response->assertSee('Lihat / Edit', false);
+        $response->assertSee('Pesanan sedang disiapkan', false);
+        $response->assertSee('Sudah diserahkan', false);
         $response->assertSee('queue-modal-data', false);
     }
 }

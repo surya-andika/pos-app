@@ -1,16 +1,19 @@
 {{--
-    Modal Lihat / Edit Nota — dipicu dari kartu "Sedang Disiapkan" di dashboard POS.
+    Jendela lihat dan ubah nota — dipicu dari kartu "Sedang Disiapkan" di dashboard POS.
     Scope Alpine ("queueModal") sengaja dipisah dari posCart supaya tidak
     bentrok dengan state keranjang aktif kasir.
 --}}
 <div x-data="queueModal()" x-cloak>
 
     @php
+        // Hanya pemilik toko yang boleh mengubah pesanan yang sudah dibayar. Kasir hanya melihat dan mencetak.
+        $bolehUbah = (bool) auth()->user()?->isAdmin();
+
         $queueItemsPayload = $queue->mapWithKeys(function ($t) {
             return [$t->id => [
                 'id'             => $t->id,
                 'invoice_number' => $t->invoice_number,
-                'created_at'     => $t->created_at->format('d M Y, H:i'),
+                'created_at'     => $t->created_at->translatedFormat('d M Y, H.i'),
                 'customer_name'  => $t->customer_name,
                 'customer_id'    => $t->customer_id,
                 'payment_method' => $t->payment_method,
@@ -42,125 +45,149 @@
          data-queue="{{ $queueItemsPayload->toJson() }}"
          data-products="{{ $catalogPayload->toJson() }}"></div>
 
-    <div x-show="open" x-cloak class="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/40 dark:bg-black/60 backdrop-blur-sm p-4" @keydown.escape.window="close()">
-        <div class="bg-white dark:bg-slate-800 w-full max-w-3xl max-h-[90vh] rounded-[28px] shadow-2xl border dark:border-slate-700 flex flex-col overflow-hidden" @click.outside="close()" x-transition.scale.origin.center>
-
-            {{-- Header --}}
-            <div class="flex items-center justify-between px-6 py-4 border-b border-slate-100 dark:border-slate-700 shrink-0">
+    <div x-show="open" x-cloak class="modal-backdrop z-[60]" @keydown.escape.window="close()">
+        <div class="modal-panel sm:max-w-3xl flex flex-col" @click.outside="close()" role="dialog" aria-modal="true" aria-labelledby="judulNota">
+            <div class="card-header">
                 <div>
-                    <h3 class="text-lg font-bold text-slate-900 dark:text-white" x-text="invoiceNumber"></h3>
-                    <p class="text-xs font-semibold text-slate-400" x-text="createdAt"></p>
+                    <h3 id="judulNota" class="card-title">{{ $bolehUbah ? 'Ubah pesanan' : 'Rincian pesanan' }} <span x-text="invoiceNumber"></span></h3>
+                    <p class="hint" x-text="'Dibuat ' + createdAt"></p>
                 </div>
-                <button type="button" @click="close()" class="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors">✕</button>
+                <button type="button" @click="close()" class="btn btn-ghost btn-icon btn-sm" aria-label="Tutup">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" d="M6 6l12 12M18 6L6 18"/></svg>
+                </button>
             </div>
 
-            <div class="flex-1 overflow-y-auto hide-scrollbar p-6 grid grid-cols-3 gap-5">
-
-                {{-- Kolom kiri: tambah produk + daftar item --}}
-                <div class="col-span-2 flex flex-col gap-4 min-h-0">
-                    <div class="bg-slate-50 dark:bg-slate-900/50 border border-slate-100 dark:border-slate-700 rounded-2xl p-3">
-                        <input type="text" x-model="search" placeholder="Cari produk untuk ditambahkan..."
-                               class="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold dark:text-white focus:outline-none focus:border-indigo-500">
-                        <div class="grid grid-cols-2 gap-2 max-h-32 overflow-y-auto mt-2 hide-scrollbar">
+            @if ($bolehUbah)
+            <div class="card-body grid md:grid-cols-3 gap-5">
+                {{-- Barang di nota --}}
+                <div class="md:col-span-2 flex flex-col gap-4 min-w-0">
+                    <div class="field">
+                        <label for="cariTambah" class="label">Tambah barang</label>
+                        <input type="search" id="cariTambah" x-model="search" placeholder="Cari nama barang" class="input">
+                        <div class="grid grid-cols-2 gap-2 max-h-36 overflow-y-auto">
                             <template x-for="p in filteredCatalog" :key="p.id">
-                                <button type="button" @click="addItem(p)"
-                                        class="text-left p-2 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-900/20 transition-all">
-                                    <p class="font-bold text-[11px] text-slate-800 dark:text-white truncate" x-text="p.name"></p>
-                                    <p class="text-[10px] text-slate-400 font-semibold" x-text="formatRupiah(p.price) + ' / ' + p.unit"></p>
+                                <button type="button" @click="addItem(p)" class="text-left rounded-md border border-line px-3 py-2 hover:border-brand">
+                                    <span class="block text-sm font-medium truncate" x-text="p.name"></span>
+                                    <span class="block text-xs text-subtle" x-text="'Rp' + formatRupiah(p.price) + ' per ' + p.unit"></span>
                                 </button>
                             </template>
-                            <template x-if="filteredCatalog.length === 0">
-                                <p class="col-span-2 text-center text-[11px] text-slate-400 font-semibold py-2">Produk tidak ditemukan.</p>
-                            </template>
+                            <p x-show="filteredCatalog.length === 0" class="col-span-2 hint py-2">Barang tidak ditemukan.</p>
                         </div>
                     </div>
 
-                    <div class="flex-1 overflow-y-auto hide-scrollbar">
+                    <div class="rounded-md border border-line">
                         <template x-for="item in items" :key="item.id">
-                            <div class="flex items-center gap-3 py-2 border-b border-slate-50 dark:border-slate-700/50 last:border-0">
-                                <div class="flex-1 min-w-0">
-                                    <p class="text-sm font-bold text-slate-800 dark:text-white truncate" x-text="item.name"></p>
-                                    <p class="text-xs text-slate-400 font-semibold" x-text="'Rp ' + formatRupiah(item.price) + ' / ' + item.unit"></p>
+                            <div class="flex flex-wrap items-center gap-3 px-3 py-2.5 border-b border-line last:border-b-0">
+                                <div class="flex-1 min-w-[140px]">
+                                    <div class="text-sm font-medium truncate" x-text="item.name"></div>
+                                    <div class="text-xs text-subtle" x-text="'Rp' + formatRupiah(item.price) + ' per ' + item.unit"></div>
                                 </div>
-                                <div class="flex items-center bg-slate-50 dark:bg-slate-900 rounded-lg p-0.5 border border-slate-200 dark:border-slate-600">
-                                    <button type="button" @click="decrement(item)" class="w-7 h-7 rounded flex items-center justify-center text-slate-500 font-bold hover:text-red-500 hover:bg-slate-100 dark:hover:bg-slate-700">-</button>
-                                    <input type="text" :value="formatQty(item.qty)" @change="updateQty(item, $event.target.value)"
-                                           class="w-12 bg-transparent text-center text-sm font-bold text-slate-800 dark:text-white focus:outline-none">
-                                    <button type="button" @click="increment(item)" class="w-7 h-7 rounded flex items-center justify-center text-slate-500 font-bold hover:text-indigo-500 hover:bg-slate-100 dark:hover:bg-slate-700">+</button>
+                                <div class="flex items-center gap-1">
+                                    <button type="button" @click="decrement(item)" class="btn btn-secondary btn-icon btn-sm" :aria-label="'Kurangi ' + item.name">&minus;</button>
+                                    <input type="text" inputmode="decimal" :value="formatQty(item.qty).replace('.', ',')" @change="updateQty(item, $event.target.value.replace(',', '.'))"
+                                           class="input h-8 w-16 text-center money" :aria-label="'Jumlah ' + item.name">
+                                    <button type="button" @click="increment(item)" class="btn btn-secondary btn-icon btn-sm" :aria-label="'Tambah ' + item.name">+</button>
                                 </div>
-                                <p class="text-sm font-black text-indigo-500 w-24 text-right" x-text="'Rp ' + formatRupiah(item.price * item.qty)"></p>
-                                <button type="button" @click="removeItem(item.id)" class="text-slate-300 hover:text-red-500 transition-colors">✕</button>
+                                <div class="w-28 text-right text-sm font-semibold money" x-text="'Rp' + formatRupiah(item.price * item.qty)"></div>
+                                <button type="button" @click="removeItem(item.id)" class="btn btn-ghost btn-icon btn-sm hover:text-danger" :aria-label="'Hapus ' + item.name">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" d="M4 7h16M10 11v6m4-6v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>
+                                </button>
                             </div>
                         </template>
-                        <template x-if="items.length === 0">
-                            <p class="text-center text-sm text-slate-400 font-semibold py-4">Nota kosong — tambahkan produk dari katalog di atas.</p>
-                        </template>
+                        <p x-show="items.length === 0" class="hint px-3 py-4 text-center">Nota masih kosong. Tambahkan barang dari pencarian di atas.</p>
                     </div>
                 </div>
 
-                {{-- Kolom kanan: pelanggan, pembayaran, ringkasan --}}
-                <div class="flex flex-col gap-4">
-                    <div class="relative">
-                        <label class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1 block">Pelanggan</label>
-                        <input type="text" x-model="customerName"
+                {{-- Pelanggan dan pembayaran --}}
+                <div class="flex flex-col gap-4 min-w-0">
+                    <div class="field relative">
+                        <label for="notaPelanggan" class="label">Pelanggan</label>
+                        <input type="text" id="notaPelanggan" x-model="customerName" autocomplete="off"
                                @input.debounce.300ms="customerId = null; searchCustomer($event.target.value)"
-                               @focus="if (suggestions.length) suggestOpen = true"
-                               @blur.debounce.200ms="suggestOpen = false"
-                               placeholder="Nama pelanggan (opsional)"
-                               class="w-full px-3 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-semibold dark:text-white focus:outline-none focus:border-indigo-500">
-                        <div x-show="suggestOpen" x-cloak class="absolute z-10 left-0 right-0 mt-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow-lg overflow-hidden">
+                               @focus="if (suggestions.length) suggestOpen = true" @blur.debounce.200ms="suggestOpen = false"
+                               placeholder="Boleh dikosongkan" class="input">
+                        <div x-show="suggestOpen" x-cloak class="absolute z-10 left-0 right-0 top-full mt-1 card shadow-lg overflow-hidden">
                             <template x-for="s in suggestions" :key="s.id">
-                                <div @click="customerName = s.name; customerId = s.id; suggestOpen = false"
-                                     class="px-3 py-2 hover:bg-indigo-50 dark:hover:bg-slate-700 cursor-pointer">
-                                    <p class="text-xs font-bold text-slate-800 dark:text-white" x-text="s.name"></p>
-                                    <p class="text-[10px] text-slate-400" x-text="s.phone ?? ''"></p>
-                                </div>
+                                <button type="button" @click="customerName = s.name; customerId = s.id; suggestOpen = false" class="w-full text-left px-3 py-2 hover:bg-surface-2">
+                                    <span class="block text-sm font-medium" x-text="s.name"></span>
+                                    <span class="block text-xs text-subtle" x-text="s.phone ?? ''"></span>
+                                </button>
                             </template>
                         </div>
-                        <p x-show="customerId" x-cloak class="text-[10px] text-indigo-500 font-bold mt-1">✓ Terikat ke akun pelanggan terdaftar</p>
+                        <span x-show="customerId" x-cloak class="hint">Terhubung ke pelanggan terdaftar</span>
                     </div>
 
-                    <div>
-                        <label class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1 block">Metode Bayar</label>
-                        <select x-model="paymentMethod" class="w-full px-3 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-semibold dark:text-white focus:outline-none focus:border-indigo-500">
-                            <option value="cash">Cash</option>
+                    <div class="field">
+                        <label for="notaBayar" class="label">Cara bayar</label>
+                        <select id="notaBayar" x-model="paymentMethod" class="input">
+                            <option value="cash">Tunai</option>
                             <option value="qris">QRIS</option>
                             <option value="transfer">Transfer</option>
-                            <option value="debit">Debit</option>
+                            <option value="debit">Kartu debit</option>
                         </select>
                     </div>
 
-                    <div>
-                        <label class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1 block">Jumlah Dibayar</label>
-                        <input type="text" x-model="paidAmountDisplay" @input="onPaidInput($event)" @focus="$event.target.select()" inputmode="numeric"
-                               class="w-full px-3 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-bold dark:text-white focus:outline-none focus:border-indigo-500">
+                    <div class="field">
+                        <label for="notaDibayar" class="label">Jumlah dibayar</label>
+                        <input type="text" id="notaDibayar" x-model="paidAmountDisplay" @input="onPaidInput($event)" @focus="$event.target.select()" inputmode="numeric" class="input money">
                     </div>
 
-                    <div x-show="paidAmount < total" x-cloak class="px-3 py-2 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-700/50 rounded-xl text-[11px] font-semibold text-amber-700 dark:text-amber-400">
-                        ⚠️ Kurang bayar <span x-text="'Rp ' + formatRupiah(total - paidAmount)"></span> akan dicatat sebagai utang. Nama pelanggan terdaftar wajib diisi.
+                    <div x-show="paidAmount < total" x-cloak class="alert alert-info">
+                        <span>Kekurangan <b x-text="'Rp' + formatRupiah(total - paidAmount)"></b> dicatat sebagai piutang. Nama pelanggan wajib diisi.</span>
                     </div>
 
-                    <div class="bg-slate-50 dark:bg-slate-900/50 rounded-2xl p-3 border border-slate-100 dark:border-slate-700 text-xs">
-                        <div class="flex justify-between mb-1"><span class="text-slate-400 font-semibold">Subtotal</span><span class="font-bold text-slate-800 dark:text-white" x-text="'Rp ' + formatRupiah(subtotal)"></span></div>
-                        <div class="flex justify-between mb-1"><span class="text-slate-400 font-semibold">PPN 11%</span><span class="font-bold text-slate-800 dark:text-white" x-text="'Rp ' + formatRupiah(tax)"></span></div>
-                        <div class="flex justify-between pt-1 border-t border-slate-200 dark:border-slate-700"><span class="font-bold text-slate-700 dark:text-white">Total</span><span class="font-black text-indigo-500" x-text="'Rp ' + formatRupiah(total)"></span></div>
-                    </div>
+                    <dl class="rounded-md border border-line bg-surface-2 px-3 py-2 text-sm flex flex-col gap-1">
+                        <div class="flex justify-between text-muted"><dt>Subtotal</dt><dd class="money" x-text="'Rp' + formatRupiah(subtotal)"></dd></div>
+                        <div class="flex justify-between text-muted"><dt>PPN 11%</dt><dd class="money" x-text="'Rp' + formatRupiah(tax)"></dd></div>
+                        <div class="flex justify-between font-semibold pt-1 border-t border-line"><dt>Total</dt><dd class="money" x-text="'Rp' + formatRupiah(total)"></dd></div>
+                    </dl>
                 </div>
             </div>
-
-            {{-- Footer aksi --}}
-            <div class="flex items-center gap-3 px-6 py-4 border-t border-slate-100 dark:border-slate-700 shrink-0">
-                <button type="button" @click="printReceipt()"
-                        class="px-4 py-3 rounded-xl font-bold text-sm text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 transition-colors">Cetak Struk</button>
+            <div class="flex flex-wrap items-center gap-3 px-5 py-4 border-t border-line">
+                <button type="button" @click="printReceipt()" class="btn btn-secondary">Cetak struk</button>
                 <div class="flex-1"></div>
-                <button type="button" @click="close()"
-                        class="px-5 py-3 rounded-xl font-bold text-sm text-slate-500 dark:text-slate-300 bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 transition-colors">Batal</button>
-                <button type="button" @click="save()" :disabled="processing || items.length === 0"
-                        class="px-6 py-3 rounded-xl font-bold text-sm text-white bg-slate-900 dark:bg-indigo-500 hover:bg-indigo-600 transition-colors disabled:opacity-50 flex items-center gap-2">
-                    <svg x-show="processing" x-cloak class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4l3-3-3-3v2a8 8 0 100 16v-2"></path></svg>
-                    <span x-text="processing ? 'Menyimpan...' : 'Simpan Perubahan'"></span>
+                <button type="button" @click="close()" class="btn btn-secondary">Batal</button>
+                <button type="button" @click="save()" :disabled="processing || items.length === 0" class="btn btn-primary">
+                    <span x-text="processing ? 'Menyimpan...' : 'Simpan perubahan'"></span>
                 </button>
             </div>
+            @else
+            <div class="card-body grid md:grid-cols-3 gap-5">
+                <div class="md:col-span-2 min-w-0">
+                    <div class="rounded-md border border-line">
+                        <template x-for="item in items" :key="item.id">
+                            <div class="flex items-center justify-between gap-3 px-3 py-2.5 border-b border-line last:border-b-0">
+                                <div class="min-w-0">
+                                    <div class="text-sm font-medium truncate" x-text="item.name"></div>
+                                    <div class="text-xs text-subtle" x-text="formatQty(item.qty).replace('.', ',') + ' ' + item.unit + ' x Rp' + formatRupiah(item.price)"></div>
+                                </div>
+                                <div class="text-sm font-semibold money" x-text="'Rp' + formatRupiah(item.price * item.qty)"></div>
+                            </div>
+                        </template>
+                    </div>
+                    <div class="alert alert-info mt-4">
+                        <span>Pesanan yang sudah dibayar hanya bisa diubah oleh pemilik toko. Kalau ada yang salah, sampaikan ke pemilik.</span>
+                    </div>
+                </div>
+                <div class="flex flex-col gap-4 min-w-0">
+                    <dl class="text-sm flex flex-col gap-2">
+                        <div><dt class="label">Pelanggan</dt><dd x-text="customerName || 'Tidak dicatat'"></dd></div>
+                        <div><dt class="label">Cara bayar</dt><dd x-text="{{ \Illuminate\Support\Js::from(\App\Models\Transaction::PAYMENT_LABELS) }}[paymentMethod] || paymentMethod"></dd></div>
+                        <div><dt class="label">Dibayar</dt><dd class="money" x-text="'Rp' + formatRupiah(paidAmount)"></dd></div>
+                    </dl>
+
+                    <dl class="rounded-md border border-line bg-surface-2 px-3 py-2 text-sm flex flex-col gap-1">
+                        <div class="flex justify-between text-muted"><dt>Subtotal</dt><dd class="money" x-text="'Rp' + formatRupiah(subtotal)"></dd></div>
+                        <div class="flex justify-between text-muted"><dt>PPN 11%</dt><dd class="money" x-text="'Rp' + formatRupiah(tax)"></dd></div>
+                        <div class="flex justify-between font-semibold pt-1 border-t border-line"><dt>Total</dt><dd class="money" x-text="'Rp' + formatRupiah(total)"></dd></div>
+                    </dl>
+                </div>
+            </div>
+            <div class="flex flex-wrap items-center justify-end gap-2 px-5 py-4 border-t border-line">
+                <button type="button" @click="close()" class="btn btn-secondary">Tutup</button>
+                <button type="button" @click="printReceipt()" class="btn btn-primary">Cetak struk</button>
+            </div>
+            @endif
         </div>
     </div>
 </div>
@@ -257,11 +284,11 @@ document.addEventListener('alpine:init', () => {
         async save() {
             if (this.processing || !this.transactionId) return;
             if (!this.items.length) {
-                window.dispatchEvent(new CustomEvent('toast', { detail: { msg: 'Nota tidak boleh kosong!', type: 'error' } }));
+                window.dispatchEvent(new CustomEvent('toast', { detail: { msg: 'Nota tidak boleh kosong. Tambahkan minimal satu barang.', type: 'error' } }));
                 return;
             }
             if (this.paidAmount < this.total && !this.customerName.trim()) {
-                window.dispatchEvent(new CustomEvent('toast', { detail: { msg: 'Isi nama pelanggan jika pembayaran kurang!', type: 'error' } }));
+                window.dispatchEvent(new CustomEvent('toast', { detail: { msg: 'Uang kurang dari total. Isi nama pelanggan supaya sisanya dicatat sebagai piutang.', type: 'error' } }));
                 return;
             }
             this.processing = true;
@@ -279,8 +306,8 @@ document.addEventListener('alpine:init', () => {
                     }),
                 });
                 const data = await res.json();
-                if (!res.ok || !data.success) throw new Error(data.message || 'Gagal menyimpan.');
-                window.dispatchEvent(new CustomEvent('toast', { detail: { msg: 'Nota berhasil diperbarui.', type: 'success' } }));
+                if (!res.ok || !data.success) throw new Error(data.message || 'Perubahan belum tersimpan. Coba lagi.');
+                window.dispatchEvent(new CustomEvent('toast', { detail: { msg: 'Perubahan nota tersimpan', type: 'success' } }));
                 window.location.reload();
             } catch (err) {
                 window.dispatchEvent(new CustomEvent('toast', { detail: { msg: err.message, type: 'error' } }));

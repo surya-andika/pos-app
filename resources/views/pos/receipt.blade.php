@@ -38,14 +38,14 @@
 
     {{-- KOP --}}
     <div class="center xlarge">DINDA PERABOT</div>
-    <div class="center small" style="margin:2px 0 6px;">— Struk Pembelian —</div>
+    <div class="center small" style="margin:2px 0 6px;">Struk Pembelian</div>
 
     <div class="dashed"></div>
 
     {{-- INFO TRANSAKSI --}}
-    <div class="row"><span>No. Invoice</span><span class="bold">{{ $transaction->invoice_number }}</span></div>
-    <div class="row"><span>Tanggal</span><span>{{ $transaction->created_at->format('d/m/Y H:i') }}</span></div>
-    <div class="row"><span>Kasir</span><span>{{ $transaction->user->name ?? '—' }}</span></div>
+    <div class="row"><span>No. Nota</span><span class="bold">{{ $transaction->invoice_number }}</span></div>
+    <div class="row"><span>Tanggal</span><span>{{ $transaction->created_at->translatedFormat('d M Y, H.i') }}</span></div>
+    <div class="row"><span>Kasir</span><span>{{ $transaction->user->name ?? '-' }}</span></div>
     @if($transaction->customer_name)
     <div class="row"><span>Pelanggan</span><span class="bold">{{ $transaction->customer_name }}</span></div>
     @endif
@@ -72,18 +72,18 @@
 
     <div class="dashed"></div>
 
-    <div class="row large" style="margin:3px 0;"><span>TOTAL</span><span>Rp {{ number_format((float)$transaction->total, 0, ',', '.') }}</span></div>
+    <div class="row large" style="margin:3px 0;"><span>Total</span><span>Rp {{ number_format((float)$transaction->total, 0, ',', '.') }}</span></div>
 
     <div class="dashed"></div>
 
-    <div class="row"><span>Bayar ({{ strtoupper($transaction->payment_method) }})</span><span>Rp {{ number_format((float)$transaction->paid_amount, 0, ',', '.') }}</span></div>
+    <div class="row"><span>Bayar ({{ $transaction->paymentLabel() }})</span><span>Rp {{ number_format((float)$transaction->paid_amount, 0, ',', '.') }}</span></div>
 
     @if((float)$transaction->change_amount > 0)
-    <div class="row"><span>Kembali</span><span>Rp {{ number_format((float)$transaction->change_amount, 0, ',', '.') }}</span></div>
+    <div class="row"><span>Kembalian</span><span>Rp {{ number_format((float)$transaction->change_amount, 0, ',', '.') }}</span></div>
     @endif
 
     @if($debt > 0)
-    <div class="row red"><span>⚠ Sisa Utang</span><span>Rp {{ number_format($debt, 0, ',', '.') }}</span></div>
+    <div class="row red"><span>Belum dibayar</span><span>Rp {{ number_format($debt, 0, ',', '.') }}</span></div>
     @endif
 
     @if($transaction->note)
@@ -97,7 +97,7 @@
     <div class="center small">Terima kasih atas kepercayaan Anda</div>
     <div class="center small">Barang yang sudah dibeli tidak dapat dikembalikan</div>
     <div class="center small" style="margin-top:4px; font-size:9px; color:#888;">
-        Dicetak: {{ now()->format('d/m/Y H:i') }}
+        Dicetak {{ now()->translatedFormat('d M Y, H.i') }}
     </div>
 
 </body>
