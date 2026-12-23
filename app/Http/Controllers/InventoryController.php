@@ -37,11 +37,7 @@ class InventoryController extends Controller
             ->orderBy('name')
             ->get();
 
-        $categories = Product::query()
-            ->whereNotNull('category')
-            ->distinct()
-            ->orderBy('category')
-            ->pluck('category');
+        $categories = Product::kategori();
 
         // Ringkasan kecil di atas halaman.
         $summary = [

@@ -22,7 +22,7 @@ class UserSeeder extends Seeder
         User::updateOrCreate(
             ['email' => 'admin@buildpro.test'],
             [
-                'name'     => 'Dinda (Admin)',
+                'name'     => 'Rani Prameswari',
                 'password' => Hash::make($adminPassword),
                 'role'     => 'admin',
             ]

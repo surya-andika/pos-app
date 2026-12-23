@@ -73,4 +73,16 @@ class Product extends Model
     {
         return $this->hasMany(StockMovement::class);
     }
+
+    /** Daftar nama kategori yang dipakai barang, urut abjad. */
+    public static function kategori(bool $aktifSaja = false): \Illuminate\Support\Collection
+    {
+        return static::query()
+            ->when($aktifSaja, fn ($q) => $q->where('is_active', true))
+            ->whereNotNull('category')
+            ->where('category', '!=', '')
+            ->distinct()
+            ->orderBy('category')
+            ->pluck('category');
+    }
 }

@@ -1,4 +1,4 @@
-# Panduan Tampilan Dinda Perabot
+# Panduan Tampilan
 
 Panduan ini wajib diikuti setiap kali menambah atau mengubah halaman, supaya tampilan sama dari pembaruan pertama
 sampai seterusnya. Pengguna sistem ini adalah pemilik toko dan kasir, bukan programmer.
@@ -29,6 +29,7 @@ Warna, huruf, dan sudut **hanya** diambil dari token. Jangan menulis kode warna 
   Judul halaman `text-xl font-semibold`, judul kartu `text-base font-semibold`.
 - **Sudut:** `rounded-sm` (8 px) untuk label, `rounded-md` (12 px) untuk tombol dan isian, `rounded-lg` (18 px)
   untuk kartu, `rounded-full` untuk pil kategori (`pill`), pencarian di kasir, titik, dan inisial pengguna.
+- **Nama toko:** selalu dari `config('toko.nama')` (diatur di `.env`), jangan ditulis langsung di halaman.
 - **Menu samping:** ramping (ikon saja) di laptop, bisa dibentangkan.
 - **Angka:** nominal dan jumlah memakai kelas `money` atau berada di `.tbl` (angka rata kanan, lebar sama).
 

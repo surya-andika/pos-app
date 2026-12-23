@@ -23,9 +23,7 @@ class PosController extends Controller
     {
         $categories = [
             ['label' => 'Semua', 'value' => null],
-            ['label' => 'Busa',  'value' => 'Busa'],
-            ['label' => 'Kain',  'value' => 'Kain'],
-            ['label' => 'Dakron','value' => 'Dakron'],
+            ...Product::kategori(aktifSaja: true)->map(fn ($nama) => ['label' => $nama, 'value' => $nama]),
         ];
 
         $products = Product::query()

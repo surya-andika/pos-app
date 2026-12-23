@@ -2,14 +2,14 @@
 <html lang="id">
 <head>
     @include('partials.head')
-    <title>Masuk · Dinda Perabot</title>
+    <title>Masuk · {{ config('toko.nama') }}</title>
 </head>
 <body x-data="{ showPassword: false }" class="min-h-screen grid place-items-center px-4 py-10">
     <div class="w-full max-w-sm flex flex-col gap-6">
         <div class="flex items-center gap-3">
-            <div class="w-10 h-10 rounded-md bg-brand text-on-brand grid place-items-center font-bold">DP</div>
+            <div class="w-10 h-10 rounded-md bg-brand text-on-brand grid place-items-center font-bold">{{ config('toko.inisial') }}</div>
             <div>
-                <h1 class="text-lg font-semibold leading-tight">Dinda Perabot</h1>
+                <h1 class="text-lg font-semibold leading-tight">{{ config('toko.nama') }}</h1>
                 <p class="text-sm text-muted">Masuk untuk membuka sistem toko</p>
             </div>
         </div>

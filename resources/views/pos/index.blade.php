@@ -14,7 +14,7 @@
         <div class="px-4 sm:px-6 pt-5 pb-3 flex flex-col gap-4">
             <div class="flex flex-wrap items-end justify-between gap-3">
                 <div>
-                    <h1 class="text-[28px] font-bold leading-tight tracking-tight">Dinda Perabot.</h1>
+                    <h1 class="text-[28px] font-bold leading-tight tracking-tight">{{ config('toko.nama') }}.</h1>
                     <p class="text-xs font-bold text-subtle mt-1" x-text="currentTime"></p>
                 </div>
                 <form action="{{ route('pos.index') }}" method="GET" class="w-full sm:w-96" role="search">

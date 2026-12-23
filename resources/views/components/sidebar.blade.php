@@ -22,9 +22,9 @@
               flex flex-col bg-surface border-r border-line"
        :class="[menuOpen ? 'translate-x-0' : '', lebar ? 'lg:w-60' : 'lg:w-20 rail']" aria-label="Menu utama">
     <div class="flex items-center gap-3 h-16 px-4 border-b border-line">
-        <div class="w-9 h-9 rounded-md bg-brand text-on-brand grid place-items-center text-sm font-bold">DP</div>
+        <div class="w-9 h-9 rounded-md bg-brand text-on-brand grid place-items-center text-sm font-bold">{{ config('toko.inisial') }}</div>
         <div class="rail-hide min-w-0">
-            <div class="font-bold leading-tight">Dinda Perabot</div>
+            <div class="font-bold leading-tight truncate">{{ config('toko.nama') }}</div>
             <div class="text-xs text-subtle">Sistem toko</div>
         </div>
         <button type="button" class="btn btn-ghost btn-icon btn-sm ml-auto lg:hidden" @click="menuOpen = false" aria-label="Tutup menu">

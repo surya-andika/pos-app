@@ -6,7 +6,7 @@
 @source '../js/**/*.js';
 
 /*
- * TOKEN TAMPILAN DINDA PERABOT
+ * TOKEN TAMPILAN
  * Semua warna, huruf, dan sudut diambil dari sini. Jangan menulis warna langsung (#hex atau bg-indigo-500)
  * di halaman. Panduan lengkap: docs/PANDUAN_TAMPILAN.md
  */

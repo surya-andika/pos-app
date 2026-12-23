@@ -2,7 +2,7 @@
 <html lang="id">
 <head>
     @include('partials.head')
-    <title>@yield('judul') · Dinda Perabot</title>
+    <title>@yield('judul') · {{ config('toko.nama') }}</title>
 </head>
 <body class="min-h-screen grid place-items-center px-4 py-10">
     <div class="w-full max-w-md card card-body flex flex-col gap-3">

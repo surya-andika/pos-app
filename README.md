@@ -15,7 +15,7 @@
 
 ## 📖 Tentang Proyek
 
-**POS App** adalah sistem kasir (Point of Sale) berbasis web yang dirancang untuk toko bahan perabot (busa, kain, dakron), namun dapat diadaptasi untuk jenis usaha ritel lainnya. Sistem ini tidak hanya menangani transaksi penjualan, tetapi juga terintegrasi penuh dengan **manajemen inventaris (stok)**, **direktori pelanggan**, **pencatatan & pembayaran piutang (utang)**, serta **laporan penjualan** yang komprehensif — semuanya dalam satu aplikasi.
+**POS App** adalah sistem kasir (Point of Sale) berbasis web yang dapat dipakai untuk berbagai jenis toko ritel. Sistem ini tidak hanya menangani transaksi penjualan, tetapi juga terintegrasi penuh dengan **manajemen inventaris (stok)**, **direktori pelanggan**, **pencatatan & pembayaran piutang (utang)**, serta **laporan penjualan** yang komprehensif — semuanya dalam satu aplikasi.
 
 Setiap transaksi diproses secara atomik menggunakan database transaction, memastikan konsistensi data antara penjualan, pengurangan stok, dan pencatatan riwayat pergerakan stok (*stock movement*) meskipun terjadi kegagalan di tengah proses.
 
@@ -24,7 +24,7 @@ Setiap transaksi diproses secara atomik menggunakan database transaction, memast
 ## ✨ Fitur Utama
 
 ### 🛒 Kasir (POS)
-- Antarmuka kasir dengan filter kategori produk (Busa, Kain, Dakron, dll) & pencarian cepat.
+- Antarmuka kasir dengan filter kategori produk (mengikuti kategori yang ada di data barang) & pencarian cepat.
 - Perhitungan otomatis subtotal, pajak (11%), kembalian, dan validasi stok/kuantitas (produk unit bulat tidak bisa dijual pecahan).
 - **Sistem antrean** — transaksi yang sudah dibayar namun belum diserahkan barangnya ditandai `paid`, lalu dapat diselesaikan (`completed`) setelah diserahkan.
 - **Edit Nota** — transaksi yang sudah tersimpan dapat diedit; stok item lama dikembalikan otomatis dan stok item baru dikurangi kembali, dengan pencatatan pergerakan stok yang lengkap.
@@ -163,6 +163,11 @@ composer run dev
 Aplikasi akan berjalan pada `http://127.0.0.1:8000` dan otomatis mengarah ke halaman kasir (`/pos`).
 
 > Alternatif menjalankan server saja tanpa Vite/queue: `php artisan serve`
+
+### Identitas Toko
+
+Nama toko diatur di `.env` lewat `TOKO_NAMA`, lalu tampil di halaman masuk, menu, kasir, dan struk.
+Pilihan lain (`TOKO_INISIAL`, `TOKO_STRUK_PENUTUP`, `TOKO_STRUK_KETENTUAN`) ada di `config/toko.php`.
 
 ### Akun Default (Seeder)
 

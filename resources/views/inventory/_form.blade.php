@@ -12,7 +12,7 @@
         <div class="field sm:col-span-2">
             <label for="name" class="label">Nama barang</label>
             <input type="text" id="name" name="name" value="{{ old('name', $product->name ?? '') }}" required
-                   placeholder="Contoh: Busa Super 5 cm" class="input @error('name') input-error @enderror">
+                   placeholder="Contoh: Kopi bubuk 200 gram" class="input @error('name') input-error @enderror">
             @error('name') <p class="error-text">{{ $message }}</p> @enderror
         </div>
 
@@ -26,9 +26,9 @@
         <div class="field">
             <label for="category" class="label">Kategori</label>
             <input type="text" id="category" name="category" value="{{ old('category', $product->category ?? '') }}"
-                   placeholder="Contoh: Busa, Kain, Aksesoris" list="daftar-kategori" class="input">
+                   placeholder="Contoh: Makanan, Minuman, Pakaian" list="daftar-kategori" class="input">
             <datalist id="daftar-kategori">
-                <option value="Busa"><option value="Kain"><option value="Aksesoris"><option value="Dakron">
+                @foreach (\App\Models\Product::kategori() as $kategori)<option value="{{ $kategori }}">@endforeach
             </datalist>
         </div>
 

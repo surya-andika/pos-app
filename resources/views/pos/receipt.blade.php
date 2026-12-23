@@ -37,7 +37,7 @@
 <body>
 
     {{-- KOP --}}
-    <div class="center xlarge">DINDA PERABOT</div>
+    <div class="center xlarge">{{ mb_strtoupper(config('toko.nama')) }}</div>
     <div class="center small" style="margin:2px 0 6px;">Struk Pembelian</div>
 
     <div class="dashed"></div>
@@ -94,8 +94,8 @@
     <div class="dashed"></div>
 
     {{-- FOOTER --}}
-    <div class="center small">Terima kasih atas kepercayaan Anda</div>
-    <div class="center small">Barang yang sudah dibeli tidak dapat dikembalikan</div>
+    <div class="center small">{{ config('toko.struk.penutup') }}</div>
+    <div class="center small">{{ config('toko.struk.ketentuan') }}</div>
     <div class="center small" style="margin-top:4px; font-size:9px; color:#888;">
         Dicetak {{ now()->translatedFormat('d M Y, H.i') }}
     </div>

@@ -2,7 +2,7 @@
 <html lang="id">
 <head>
     @include('partials.head')
-    <title>@yield('title', 'Kasir') · Dinda Perabot</title>
+    <title>@yield('title', 'Kasir') · {{ config('toko.nama') }}</title>
     @stack('styles')
 </head>
 
@@ -18,7 +18,7 @@
                 <button type="button" class="btn btn-ghost btn-icon btn-sm" @click="menuOpen = true" aria-label="Buka menu">
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
                 </button>
-                <span class="font-semibold">Dinda Perabot</span>
+                <span class="font-semibold">{{ config('toko.nama') }}</span>
             </header>
 
             <main class="flex-1 min-w-0">

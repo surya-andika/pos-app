@@ -18,7 +18,7 @@ class ProductFactory extends Factory
             'sku'         => strtoupper(fake()->unique()->bothify('SKU-####??')),
             'name'        => fake()->words(2, true),
             'description' => fake()->sentence(),
-            'category'    => fake()->randomElement(['Busa', 'Kain', 'Dakron']),
+            'category'    => fake()->randomElement(['Makanan', 'Minuman', 'Pakaian']),
             'price'       => fake()->numberBetween(5000, 100000),
             'cost_price'  => fake()->numberBetween(3000, 80000),
             'unit'        => 'pcs',
