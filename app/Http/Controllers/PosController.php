@@ -11,13 +11,15 @@ use App\Models\Transaction;
 use App\Models\TransactionItem;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class PosController extends Controller
 {
-    private const TAX_RATE = 0.11;
+    private const TAX_PERCENT = 11;
 
     public function index(Request $request)
     {
@@ -29,7 +31,9 @@ class PosController extends Controller
         $products = Product::query()
             ->where('is_active', true)
             ->when($request->filled('q'), fn ($q) =>
-                $q->where('name', 'like', '%' . $request->string('q') . '%')
+                $q->where(fn ($q) => $q
+                    ->where('name', 'like', '%' . $request->string('q') . '%')
+                    ->orWhere('sku', 'like', '%' . $request->string('q') . '%'))
             )
             ->when($request->filled('category'), fn ($q) =>
                 $q->where('category', $request->string('category'))
@@ -54,53 +58,11 @@ class PosController extends Controller
         $data = $request->validated();
 
         try {
-            $result = DB::transaction(function () use ($data) {
+            $simpan = fn () => DB::transaction(function () use ($data) {
+                $this->kunciPelanggan([$data['customer_id'] ?? null]);
+                $this->kunciBarang(array_column($data['items'], 'id'));
+                ['subtotal' => $subtotal, 'tax' => $tax, 'total' => $total, 'items' => $items, 'stok' => $stok] = $this->ambilBarang($data['items']);
 
-                $subtotal             = 0.0;
-                $itemsToSave          = [];
-                $stockMovementsToSave = [];
-
-                foreach ($data['items'] as $line) {
-                    $product = Product::lockForUpdate()->findOrFail($line['id']);
-                    $qty     = (float) $line['qty'];
-
-                    if ($product->unit_type === 'integer' && floor($qty) != $qty) {
-                        throw ValidationException::withMessages([
-                            'items' => "Produk {$product->name} hanya bisa dijual dalam jumlah bulat.",
-                        ]);
-                    }
-                    if ((float) $product->stock < $qty) {
-                        throw ValidationException::withMessages([
-                            'items' => "Stok {$product->name} tidak mencukupi (tersisa {$product->stock} {$product->unit}).",
-                        ]);
-                    }
-
-                    $lineSubtotal  = round((float) $product->price * $qty, 2);
-                    $subtotal     += $lineSubtotal;
-
-                    $itemsToSave[] = [
-                        'product_id'   => $product->id,
-                        'product_name' => $product->name,
-                        'unit'         => $product->unit,
-                        'price'        => $product->price,
-                        'quantity'     => $qty,
-                        'discount'     => 0,
-                        'subtotal'     => $lineSubtotal,
-                    ];
-
-                    $stockBefore = (float) $product->stock;
-                    $product->decrement('stock', $qty);
-
-                    $stockMovementsToSave[] = [
-                        'product_id'   => $product->id,
-                        'stock_before' => $stockBefore,
-                        'stock_after'  => $stockBefore - $qty,
-                        'quantity'     => $qty,
-                    ];
-                }
-
-                $tax    = round($subtotal * self::TAX_RATE, 2);
-                $total  = round($subtotal + $tax, 2);
                 $paid   = isset($data['paid_amount']) ? (float) $data['paid_amount'] : $total;
                 $paid   = max(0, $paid);
                 $change = max(0, round($paid - $total, 2));
@@ -132,10 +94,14 @@ class PosController extends Controller
                         ]);
                     }
 
-                    $customer = Customer::firstOrCreate(
+                    // Nomor HP pelanggan yang sudah dihapus masih tersimpan; pulihkan datanya.
+                    $customer = Customer::withTrashed()->firstOrCreate(
                         ['phone' => $customerPhone],
                         ['name' => $customerName]
                     );
+                    if ($customer->trashed()) {
+                        $customer->restore();
+                    }
                     $customerName = $customer->name; // pakai nama resmi yang sudah tercatat kalau sudah ada
                     $customerId   = $customer->id;
                 }
@@ -157,20 +123,8 @@ class PosController extends Controller
                     'note'           => $data['note'] ?? null,
                 ]);
 
-                $transaction->items()->createMany($itemsToSave);
-
-                foreach ($stockMovementsToSave as $movement) {
-                    StockMovement::create([
-                        'product_id'     => $movement['product_id'],
-                        'user_id'        => Auth::id(),
-                        'type'           => 'out',
-                        'quantity'       => $movement['quantity'],
-                        'stock_before'   => $movement['stock_before'],
-                        'stock_after'    => $movement['stock_after'],
-                        'source'         => 'sale',
-                        'transaction_id' => $transaction->id,
-                    ]);
-                }
+                $transaction->items()->createMany($items);
+                $this->catatStokKeluar($stok, $transaction, 'sale');
 
                 // ── Auto-buat Utang jika kurang bayar ────────────────────────
                 // Di titik ini $customer sudah pasti terisi kalau $debt > 0 (lihat
@@ -200,7 +154,10 @@ class PosController extends Controller
                     'debt'        => $debtRecord,
                     'debt_amount' => $debt,
                 ];
-            });
+            }, 3); // ulangi kalau dua transaksi saling mengunci (deadlock)
+
+            // Nota baru disimpan bergiliran supaya kasir tidak berebut nomor nota yang sama.
+            $result = Cache::lock('nota-baru', 10)->betweenBlockedAttemptsSleepFor(20)->block(10, $simpan);
         } catch (ValidationException $e) {
             return response()->json([
                 'success' => false,
@@ -237,7 +194,7 @@ class PosController extends Controller
             return redirect()->route('report.show', $transaction)
                 ->with('status', 'Transaksi yang sudah dibatalkan tidak bisa diedit.');
         }
-        $transaction->load('items');
+        $transaction->load('items.product');
         $products = Product::where('is_active', true)->orderBy('name')->get();
         return view('pos.edit', compact('transaction', 'products'));
     }
@@ -247,12 +204,15 @@ class PosController extends Controller
         $data = $request->validate([
             'items'          => ['required', 'array', 'min:1'],
             'items.*.id'     => ['required', 'integer', 'exists:products,id'],
-            'items.*.qty'    => ['required', 'numeric', 'gt:0'],
+            'items.*.qty'    => ['required', 'numeric', 'decimal:0,2', 'gt:0'],
             'customer_name'  => ['nullable', 'string', 'max:100'],
             'customer_id'    => ['nullable', 'integer', 'exists:customers,id'],
             'payment_method' => ['nullable', 'in:cash,qris,transfer,debit'],
             'paid_amount'    => ['nullable', 'numeric', 'min:0'],
             'note'           => ['nullable', 'string', 'max:500'],
+            'confirm_refund' => ['nullable', 'boolean'],
+        ], [
+            'items.*.qty.decimal' => 'Jumlah barang paling banyak dua angka di belakang koma.',
         ]);
 
         if ($transaction->status === 'void') {
@@ -260,12 +220,20 @@ class PosController extends Controller
         }
 
         try {
-            $result = DB::transaction(function () use ($data, $transaction) {
+            $pelangganPiutang = $transaction->debt?->customer_id;
+
+            $result = DB::transaction(function () use ($data, $transaction, $pelangganPiutang) {
+                // Kunci nota supaya dua perubahan bersamaan tidak mengembalikan stok dua kali.
+                $transaction = Transaction::lockForUpdate()->findOrFail($transaction->id);
+                $this->kunciPelanggan([$transaction->customer_id, $pelangganPiutang, $data['customer_id'] ?? null]);
+                $this->kunciBarang([...$transaction->items->pluck('product_id'), ...array_column($data['items'], 'id')]);
+                $hargaNota   = $transaction->items->pluck('price', 'product_id');
+                $pelangganLama = $transaction->customer_id;
 
                 // Kembalikan stok item lama
                 foreach ($transaction->items as $oldItem) {
                     if ($oldItem->product_id) {
-                        $product = Product::lockForUpdate()->find($oldItem->product_id);
+                        $product = Product::withTrashed()->lockForUpdate()->find($oldItem->product_id);
                         if ($product) {
                             $stockBefore = (float) $product->stock;
                             $product->increment('stock', (float) $oldItem->quantity);
@@ -286,53 +254,8 @@ class PosController extends Controller
 
                 $transaction->items()->delete();
 
-                $subtotal    = 0.0;
-                $itemsToSave = [];
+                ['subtotal' => $subtotal, 'tax' => $tax, 'total' => $total, 'items' => $items, 'stok' => $stok] = $this->ambilBarang($data['items'], $hargaNota);
 
-                foreach ($data['items'] as $line) {
-                    $product = Product::lockForUpdate()->findOrFail($line['id']);
-                    $qty     = (float) $line['qty'];
-
-                    if ($product->unit_type === 'integer' && floor($qty) != $qty) {
-                        throw ValidationException::withMessages([
-                            'items' => "Produk {$product->name} hanya bisa dijual dalam jumlah bulat.",
-                        ]);
-                    }
-                    if ((float) $product->stock < $qty) {
-                        throw ValidationException::withMessages([
-                            'items' => "Stok {$product->name} tidak mencukupi (tersisa {$product->stock} {$product->unit}).",
-                        ]);
-                    }
-
-                    $lineSubtotal  = round((float) $product->price * $qty, 2);
-                    $subtotal     += $lineSubtotal;
-                    $itemsToSave[] = [
-                        'product_id'   => $product->id,
-                        'product_name' => $product->name,
-                        'unit'         => $product->unit,
-                        'price'        => $product->price,
-                        'quantity'     => $qty,
-                        'discount'     => 0,
-                        'subtotal'     => $lineSubtotal,
-                    ];
-
-                    $stockBefore = (float) $product->stock;
-                    $product->decrement('stock', $qty);
-                    StockMovement::create([
-                        'product_id'     => $product->id,
-                        'user_id'        => Auth::id(),
-                        'type'           => 'out',
-                        'quantity'       => $qty,
-                        'stock_before'   => $stockBefore,
-                        'stock_after'    => $stockBefore - $qty,
-                        'source'         => 'edit_sale',
-                        'transaction_id' => $transaction->id,
-                        'note'           => 'Item dari edit nota ' . $transaction->invoice_number,
-                    ]);
-                }
-
-                $tax    = round($subtotal * self::TAX_RATE, 2);
-                $total  = round($subtotal + $tax, 2);
                 $paid   = isset($data['paid_amount']) ? (float) $data['paid_amount'] : $total;
                 $paid   = max(0, $paid);
                 $change = max(0, round($paid - $total, 2));
@@ -359,11 +282,10 @@ class PosController extends Controller
                     'note'           => $data['note'] ?? null,
                 ]);
 
-                $transaction->items()->createMany($itemsToSave);
+                $transaction->items()->createMany($items);
+                $this->catatStokKeluar($stok, $transaction, 'edit_sale', 'Item dari edit nota ' . $transaction->invoice_number);
 
-                if ($customer) {
-                    $customer->recalculateSpent();
-                }
+                Customer::withTrashed()->findMany(array_filter([$pelangganLama, $customerId]))->each->recalculateSpent();
 
                 // ── Sinkronkan Debt terkait transaksi ini ────────────────────
                 // Total transaksi bisa berubah setelah edit, jadi utang yang
@@ -381,6 +303,26 @@ class PosController extends Controller
                     }
 
                     $newOriginal  = $newShortfall;
+
+                    // Cicilan yang sudah masuk melebihi piutang baru → selisihnya harus dikembalikan.
+                    $refund = round((float) $debt->paid_amount - $newOriginal, 2);
+                    if ($refund >= 1) {
+                        if (empty($data['confirm_refund'])) {
+                            throw ValidationException::withMessages([
+                                'confirm_refund' => 'Cicilan yang sudah dibayar lebih Rp' . number_format($refund, 0, ',', '.')
+                                    . ' dari piutang yang baru. Kembalikan uang itu ke pelanggan, lalu simpan perubahan ini?',
+                            ]);
+                        }
+                        $debt->payments()->create([
+                            'customer_id' => $debt->customer_id,
+                            'received_by' => Auth::id(),
+                            'amount'      => -$refund,
+                            'method'      => 'cash',
+                            'note'        => 'Kelebihan cicilan dikembalikan setelah nota diubah',
+                        ]);
+                        $debt->paid_amount = $newOriginal;
+                    }
+
                     $newRemaining = max(0, round($newOriginal - (float) $debt->paid_amount, 2));
                     $newStatus    = $newRemaining <= 0
                         ? 'paid'
@@ -417,7 +359,7 @@ class PosController extends Controller
                 }
 
                 return $transaction->load('items');
-            });
+            }, 3); // ulangi kalau dua transaksi saling mengunci (deadlock)
         } catch (ValidationException $e) {
             return response()->json([
                 'success' => false,
@@ -439,16 +381,108 @@ class PosController extends Controller
      */
     public function printReceipt(Transaction $transaction)
     {
-        $transaction->load('items', 'user');
-        $debt = max(0, (float)$transaction->total - (float)$transaction->paid_amount);
-        return view('pos.receipt', compact('transaction', 'debt'));
+        $transaction->load('items', 'user', 'debt');
+        $debt    = (float) $transaction->debt?->remaining_amount;
+        $cicilan = (float) $transaction->debt?->paid_amount;
+        return view('pos.receipt', compact('transaction', 'debt', 'cicilan'));
+    }
+
+    /*
+     * Urutan mengunci di semua proses: nota, pelanggan, barang, lalu piutang. Kalau urutannya berbeda, dua proses bisa
+     * saling menunggu. Pelanggan dikunci sebelum membaca data lain, supaya total belanja dan piutangnya tidak dihitung
+     * dari data lama.
+     */
+    private function kunciPelanggan(array $ids): void
+    {
+        Customer::withTrashed()->whereKey(array_filter($ids))->orderBy('id')->lockForUpdate()->get();
+    }
+
+    private function kunciBarang(array $ids): void
+    {
+        Product::withTrashed()->whereKey(array_filter($ids))->orderBy('id')->lockForUpdate()->get();
+    }
+
+    /**
+     * Periksa dan kurangi stok tiap barang, lalu hitung nilainya. Dipakai untuk nota baru dan nota yang diubah.
+     *
+     * @param  Collection|null  $hargaNota  harga per barang yang sudah ada di nota; barang itu tetap memakai harga saat dijual
+     */
+    private function ambilBarang(array $lines, ?Collection $hargaNota = null): array
+    {
+        $subtotal = 0.0;
+        $items    = [];
+        $stok     = [];
+
+        foreach ($lines as $line) {
+            $product = Product::withTrashed()->lockForUpdate()->findOrFail($line['id']);
+            $qty     = (float) $line['qty'];
+
+            $salah = match (true) {
+                $product->trashed() && ! isset($hargaNota[$product->id])
+                    => "{$product->name} sudah dihapus dari daftar barang, jadi tidak bisa dijual.",
+                $product->unit_type === 'integer' && floor($qty) != $qty
+                    => "Produk {$product->name} hanya bisa dijual dalam jumlah bulat.",
+                (float) $product->stock < $qty
+                    => "Stok {$product->name} tidak mencukupi (tersisa {$product->stock} {$product->unit}).",
+                default => null,
+            };
+            if ($salah) {
+                throw ValidationException::withMessages(['items' => $salah]);
+            }
+
+            $price        = $hargaNota[$product->id] ?? $product->price;
+            $lineSubtotal = $this->rupiah((float) $price * $qty);
+            $subtotal    += $lineSubtotal;
+
+            $items[] = [
+                'product_id'   => $product->id,
+                'product_name' => $product->name,
+                'unit'         => $product->unit,
+                'price'        => $price,
+                'quantity'     => $qty,
+                'discount'     => 0,
+                'subtotal'     => $lineSubtotal,
+            ];
+
+            $stockBefore = (float) $product->stock;
+            $product->decrement('stock', $qty);
+            $stok[] = [
+                'product_id'   => $product->id,
+                'quantity'     => $qty,
+                'stock_before' => $stockBefore,
+                'stock_after'  => $stockBefore - $qty,
+            ];
+        }
+
+        $tax   = $this->rupiah($subtotal * self::TAX_PERCENT / 100);
+        $total = $subtotal + $tax;
+
+        return compact('subtotal', 'tax', 'total', 'items', 'stok');
+    }
+
+    private function catatStokKeluar(array $stok, Transaction $transaction, string $source, ?string $note = null): void
+    {
+        foreach ($stok as $perubahan) {
+            StockMovement::create($perubahan + [
+                'user_id'        => Auth::id(),
+                'type'           => 'out',
+                'source'         => $source,
+                'transaction_id' => $transaction->id,
+                'note'           => $note,
+            ]);
+        }
+    }
+
+    /** Bulatkan ke rupiah utuh. Harus sama dengan hitungNota() di resources/js/app.js. */
+    private function rupiah(float $nilai): float
+    {
+        return round(round($nilai, 4));
     }
 
     private function generateInvoiceNumber(): string
     {
         $prefix = 'INV-' . now()->format('Ymd') . '-';
         $lastNumber = Transaction::where('invoice_number', 'like', $prefix . '%')
-            ->lockForUpdate()
             ->orderByDesc('invoice_number')
             ->value('invoice_number');
         $sequence = $lastNumber ? ((int) substr($lastNumber, -4)) + 1 : 1;

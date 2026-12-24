@@ -103,37 +103,61 @@ class InventoryController extends Controller
     public function update(ProductRequest $request, Product $product): RedirectResponse
     {
         $data = $request->validated();
-
-        if ($request->hasFile('image')) {
-            if ($product->image) {
-                Storage::disk('public')->delete($product->image);
-            }
-            $data['image'] = $request->file('image')->store('products', 'public');
-        }
-
         $data['is_active'] = $request->boolean('is_active', true);
 
-        DB::transaction(function () use ($product, $data) {
+        $stockAwal = (float) $data['stock_awal'];
+        $stockBaru = (float) $data['stock'];
+        unset($data['stock'], $data['stock_awal'], $data['image']);
+
+        if ($stockBaru !== $stockAwal) {
+            $data['stock'] = $stockBaru;
+        }
+
+        $fotoLama = null;
+
+        $berubah = DB::transaction(function () use ($request, $product, $data, $stockAwal, &$fotoLama) {
+            $product     = Product::lockForUpdate()->findOrFail($product->id);
             $stockBefore = (float) $product->stock;
-            $stockAfter  = (float) $data['stock'];
+
+            // Stok diganti di formulir, padahal sudah berubah (misalnya terjual) sejak formulir dibuka.
+            if (isset($data['stock']) && $stockBefore !== $stockAwal) {
+                return $stockBefore;
+            }
+
+            if ($request->hasFile('image')) {
+                $fotoLama      = $product->image;
+                $data['image'] = $request->file('image')->store('products', 'public');
+            }
 
             $product->update($data);
 
-            if ($stockBefore != $stockAfter) {
+            if (isset($data['stock'])) {
                 StockMovement::create([
                     'product_id'   => $product->id,
                     'user_id'      => Auth::id(),
                     'type'         => 'adjustment',
-                    'quantity'     => abs($stockAfter - $stockBefore),
+                    'quantity'     => abs($data['stock'] - $stockBefore),
                     'stock_before' => $stockBefore,
-                    'stock_after'  => $stockAfter,
+                    'stock_after'  => $data['stock'],
                     'source'       => 'manual',
                     'note'         => 'Penyesuaian stok manual melalui form edit produk.',
                 ]);
             }
+
+            return null;
         });
 
-        return redirect()->route('inventory.index')->with('status', "Data {$product->name} tersimpan.");
+        if ($berubah !== null) {
+            return back()
+                ->withInput($request->except('stock', 'stock_awal', 'image'))
+                ->withErrors(['stock' => "Stok sudah berubah menjadi {$berubah} sejak halaman ini dibuka. Periksa lagi, lalu isi stok yang benar."]);
+        }
+
+        if ($fotoLama) {
+            Storage::disk('public')->delete($fotoLama);
+        }
+
+        return redirect()->route('inventory.index')->with('status', "Data {$data['name']} tersimpan.");
     }
 
     /**

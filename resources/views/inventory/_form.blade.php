@@ -48,7 +48,7 @@
         </div>
     </fieldset>
 
-    <fieldset class="grid sm:grid-cols-2 gap-4 pt-6 border-t border-line">
+    <fieldset class="grid sm:grid-cols-2 gap-4 border-t border-line">
         <legend class="card-title mb-3 pt-6">Harga</legend>
 
         <div class="field">
@@ -65,7 +65,7 @@
         </div>
     </fieldset>
 
-    <fieldset class="grid sm:grid-cols-2 gap-4 pt-6 border-t border-line">
+    <fieldset class="grid sm:grid-cols-2 gap-4 border-t border-line">
         <legend class="card-title mb-3 pt-6">Stok</legend>
 
         <div class="field">
@@ -84,7 +84,9 @@
         <div class="field">
             <label for="stock" class="label">{{ $product ? 'Sisa stok sekarang' : 'Stok awal' }}</label>
             <input type="number" id="stock" name="stock" value="{{ old('stock', $product ? (float) $product->stock : 0) }}" min="0" step="0.01" required class="input money">
+            @error('stock') <p class="error-text">{{ $message }}</p> @enderror
             @if ($product)
+                <input type="hidden" name="stock_awal" value="{{ old('stock_awal', (float) $product->stock) }}">
                 <p class="hint">Kalau angka ini diubah, perubahannya dicatat di riwayat stok sebagai penyesuaian.</p>
             @endif
         </div>

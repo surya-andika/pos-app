@@ -1,5 +1,6 @@
 {{-- Formulir terima pembayaran piutang. Dipakai di rincian piutang dan rincian pelanggan. --}}
-<form method="POST" action="{{ route('debt.pay', $debt) }}" class="flex flex-col gap-3" x-data="{ jumlah: {{ (float) $debt->remaining_amount }} }">
+<form method="POST" action="{{ route('debt.pay', $debt) }}" class="flex flex-col gap-3" x-data="{ jumlah: {{ (float) $debt->remaining_amount }}, terkirim: false }"
+      @submit="terkirim ? $event.preventDefault() : terkirim = true">
     @csrf
     <div class="field">
         <label for="bayar-{{ $debt->id }}" class="label">Jumlah dibayar (Rp)</label>

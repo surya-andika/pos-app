@@ -2,6 +2,7 @@
 import { Chart, LineController, LineElement, PointElement, LinearScale, CategoryScale, Filler, Tooltip } from 'chart.js';
 
 Chart.register(LineController, LineElement, PointElement, LinearScale, CategoryScale, Filler, Tooltip);
+Chart.defaults.font.family = 'Quicksand, sans-serif';
 
 const warna = (nama) => getComputedStyle(document.documentElement).getPropertyValue(nama).trim();
 const rupiah = (v) => 'Rp' + new Intl.NumberFormat('id-ID').format(v);
@@ -28,7 +29,6 @@ window.gambarGrafikPenjualan = (kanvas, label, nilai) => {
                 legend: { display: false },
                 tooltip: { callbacks: { label: (c) => rupiah(c.parsed.y) } },
             },
-            font: { family: 'Quicksand' },
             scales: {
                 y: {
                     beginAtZero: true,

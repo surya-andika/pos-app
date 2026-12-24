@@ -103,7 +103,7 @@
                     <div class="field relative">
                         <label for="notaPelanggan" class="label">Pelanggan</label>
                         <input type="text" id="notaPelanggan" x-model="customerName" autocomplete="off"
-                               @input.debounce.300ms="customerId = null; searchCustomer($event.target.value)"
+                               @input.debounce.300ms="customerId = null; searchCustomer($event.target.value, suggestions, () => suggestOpen = suggestions.length > 0)"
                                @focus="if (suggestions.length) suggestOpen = true" @blur.debounce.200ms="suggestOpen = false"
                                placeholder="Boleh dikosongkan" class="input">
                         <div x-show="suggestOpen" x-cloak class="absolute z-10 left-0 right-0 top-full mt-1 card shadow-lg overflow-hidden">
@@ -195,19 +195,18 @@
 @push('scripts')
 <script>
 document.addEventListener('alpine:init', () => {
-    const CSRF   = document.querySelector('meta[name="csrf-token"]').content;
     const dataEl = document.getElementById('queue-modal-data');
     const QUEUE_DATA = JSON.parse(dataEl.dataset.queue);
     const CATALOG    = JSON.parse(dataEl.dataset.products);
 
-    Alpine.data('queueModal', () => ({
+    Alpine.data('queueModal', () => buatUbahNota({
         open: false, processing: false,
         transactionId: null, invoiceNumber: '', createdAt: '',
         items: [], search: '',
         customerName: '', customerId: null,
         suggestions: [], suggestOpen: false,
         paymentMethod: 'cash', paidAmount: 0, paidAmountDisplay: '',
-        note: '', taxRate: 0.11,
+        note: '',
 
         init() {
             // Dipicu dari kartu antrean di pos/index.blade.php — scope Alpine terpisah
@@ -220,13 +219,6 @@ document.addEventListener('alpine:init', () => {
             const list = q ? CATALOG.filter(p => p.name.toLowerCase().includes(q)) : CATALOG;
             return list.slice(0, 12);
         },
-        get subtotal() { return this.items.reduce((s, i) => s + i.price * i.qty, 0); },
-        get tax()      { return Math.round(this.subtotal * this.taxRate * 100) / 100; },
-        get total()    { return Math.round((this.subtotal + this.tax) * 100) / 100; },
-
-        formatRupiah(n) { return new Intl.NumberFormat('id-ID').format(Math.round(Number(n) || 0)); },
-        formatQty(q)    { return parseFloat(Number(q).toFixed(3)).toString(); },
-        clean(n)        { return Math.round((Number(n) + Number.EPSILON) * 1000) / 1000; },
 
         openFor(id) {
             const data = QUEUE_DATA[id];
@@ -248,72 +240,21 @@ document.addEventListener('alpine:init', () => {
         },
         close() { this.open = false; },
 
-        onPaidInput(e) {
-            const raw = e.target.value.replace(/\D/g, '');
-            this.paidAmount = raw ? parseInt(raw, 10) : 0;
-            this.paidAmountDisplay = this.paidAmount ? new Intl.NumberFormat('id-ID').format(this.paidAmount) : '';
-        },
-
         addItem(p) {
-            const found = this.items.find(i => i.id === p.id);
-            const step = p.unit_type === 'decimal' ? 0.5 : 1;
-            if (found) {
-                found.qty = this.clean(found.qty + step);
-            } else {
-                this.items.push({ id: p.id, name: p.name, price: p.price, unit: p.unit, unit_type: p.unit_type, qty: step });
-            }
-        },
-        increment(item) { const s = item.unit_type === 'decimal' ? 0.5 : 1; item.qty = this.clean(item.qty + s); },
-        decrement(item) { const s = item.unit_type === 'decimal' ? 0.5 : 1; const n = this.clean(item.qty - s); if (n <= 0) { this.removeItem(item.id); return; } item.qty = n; },
-        updateQty(item, v) { const q = parseFloat(v); if (isNaN(q) || q <= 0) { this.removeItem(item.id); return; } item.qty = this.clean(q); },
-        removeItem(id) { this.items = this.items.filter(i => i.id !== id); },
-
-        async searchCustomer(q) {
-            if (!q || q.length < 2) { this.suggestions = []; this.suggestOpen = false; return; }
-            try {
-                const res = await fetch('{{ route('customer.search') }}?q=' + encodeURIComponent(q), { headers: { Accept: 'application/json' } });
-                this.suggestions = await res.json();
-                this.suggestOpen = this.suggestions.length > 0;
-            } catch { this.suggestOpen = false; }
+            const diNota = QUEUE_DATA[this.transactionId].items.find(i => i.id === p.id);
+            this.tambahBarang({ ...p, price: diNota?.price ?? p.price });
         },
 
         printReceipt() {
             if (this.transactionId) window.open(`/pos/transactions/${this.transactionId}/print`, '_blank');
         },
 
-        async save() {
-            if (this.processing || !this.transactionId) return;
-            if (!this.items.length) {
-                window.dispatchEvent(new CustomEvent('toast', { detail: { msg: 'Nota tidak boleh kosong. Tambahkan minimal satu barang.', type: 'error' } }));
-                return;
-            }
-            if (this.paidAmount < this.total && !this.customerName.trim()) {
+        save() {
+            if (this.items.length && this.paidAmount < this.total && !this.customerName.trim()) {
                 window.dispatchEvent(new CustomEvent('toast', { detail: { msg: 'Uang kurang dari total. Isi nama pelanggan supaya sisanya dicatat sebagai piutang.', type: 'error' } }));
                 return;
             }
-            this.processing = true;
-            try {
-                const res = await fetch(`/pos/transactions/${this.transactionId}`, {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': CSRF },
-                    body: JSON.stringify({
-                        items:          this.items.map(i => ({ id: i.id, qty: i.qty })),
-                        customer_name:  this.customerName || null,
-                        customer_id:    this.customerId   || null,
-                        payment_method: this.paymentMethod,
-                        paid_amount:    this.paidAmount,
-                        note:           this.note || null,
-                    }),
-                });
-                const data = await res.json();
-                if (!res.ok || !data.success) throw new Error(data.message || 'Perubahan belum tersimpan. Coba lagi.');
-                window.dispatchEvent(new CustomEvent('toast', { detail: { msg: 'Perubahan nota tersimpan', type: 'success' } }));
-                window.location.reload();
-            } catch (err) {
-                window.dispatchEvent(new CustomEvent('toast', { detail: { msg: err.message, type: 'error' } }));
-            } finally {
-                this.processing = false;
-            }
+            this.kirimPerubahan(`/pos/transactions/${this.transactionId}`, () => window.location.reload());
         },
     }));
 });

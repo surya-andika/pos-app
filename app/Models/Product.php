@@ -41,14 +41,6 @@ class Product extends Model
     ];
 
     /**
-     * Apakah produk dijual dalam satuan pecahan (kain, busa per meter, dll).
-     */
-    public function isFractional(): bool
-    {
-        return $this->unit_type === 'decimal';
-    }
-
-    /**
      * Apakah stok sudah di bawah ambang batas.
      */
     public function isLowStock(): bool

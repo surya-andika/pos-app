@@ -30,7 +30,7 @@
         </form>
     </div>
 
-    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-5">
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <div class="stat">
             <div class="stat-label">Total penjualan</div>
             <div class="stat-value money">{{ $rp($summary['total_revenue']) }}</div>
@@ -49,11 +49,18 @@
         </div>
     </div>
 
-    <div class="grid lg:grid-cols-3 gap-5 mb-5">
-        <div class="card lg:col-span-2">
+    <div class="grid lg:grid-cols-3 gap-5">
+        <div class="card min-w-0 lg:col-span-2">
             <div class="card-header"><h2 class="card-title">Penjualan per hari</h2></div>
             <div class="card-body">
-                <div class="h-60"><canvas id="grafikPenjualan" aria-label="Grafik total penjualan per hari" role="img"></canvas></div>
+                @if (array_sum([...$chartValues]) > 0)
+                    <div class="h-60"><canvas id="grafikPenjualan" aria-label="Grafik total penjualan per hari" role="img"></canvas></div>
+                @else
+                    <div class="empty h-60">
+                        <p class="font-medium text-ink">Belum ada penjualan pada tanggal ini</p>
+                        <p class="text-sm">Pilih tanggal lain di bagian atas untuk melihat grafiknya.</p>
+                    </div>
+                @endif
             </div>
         </div>
 
@@ -101,7 +108,7 @@
                             <td><span class="badge badge-neutral">{{ $trx->paymentLabel() }}</span></td>
                             <td class="num font-semibold">{{ $rp($trx->total) }}</td>
                             <td class="text-right">
-                                <a href="{{ route('report.show', $trx) }}" class="btn btn-ghost btn-sm">Lihat rincian</a>
+                                <a href="{{ route('report.show', $trx) }}" class="btn btn-secondary btn-sm">Lihat rincian</a>
                             </td>
                         </tr>
                     @empty
@@ -123,9 +130,11 @@
 </div>
 @endsection
 
+@if (array_sum([...$chartValues]) > 0)
 @push('scripts')
     @vite('resources/js/grafik.js')
     <script type="module">
         window.gambarGrafikPenjualan(document.getElementById('grafikPenjualan'), @json($chartLabels), @json($chartValues));
     </script>
 @endpush
+@endif

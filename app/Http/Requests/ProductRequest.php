@@ -26,6 +26,8 @@ class ProductRequest extends FormRequest
             'unit'        => ['required', 'string', 'max:20'],
             'unit_type'   => ['required', Rule::in(['integer', 'decimal'])],
             'stock'       => ['required', 'numeric', 'min:0'],
+            // Stok saat formulir ubah dibuka, untuk tahu apakah admin memang mengganti angkanya.
+            'stock_awal'  => [Rule::requiredIf($productId !== null), 'numeric'],
             'min_stock'   => ['required', 'numeric', 'min:0'],
             'is_active'   => ['nullable', 'boolean'],
             'image'       => ['nullable', 'image', 'max:2048'],

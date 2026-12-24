@@ -28,6 +28,9 @@ Route::middleware('auth')->group(function () {
     // --- Cetak Struk (halaman tersendiri tanpa layout app) ---
     Route::get('/pos/transactions/{transaction}/print', [PosController::class, 'printReceipt'])->name('pos.print');
 
+    // Kasir perlu mencari pelanggan saat menjual; data lengkapnya tetap khusus admin.
+    Route::get('/customers/search', [CustomerController::class, 'search'])->name('customer.search');
+
     // --- Admin only ---
     Route::middleware('admin')->group(function () {
 
@@ -57,7 +60,6 @@ Route::middleware('auth')->group(function () {
         Route::prefix('customers')->name('customer.')->group(function () {
             Route::get('/', [CustomerController::class, 'index'])->name('index');
             Route::post('/', [CustomerController::class, 'store'])->name('store');
-            Route::get('/search', [CustomerController::class, 'search'])->name('search');
             Route::get('/{customer}', [CustomerController::class, 'show'])->name('show');
             Route::put('/{customer}', [CustomerController::class, 'update'])->name('update');
             Route::delete('/{customer}', [CustomerController::class, 'destroy'])->name('destroy');
@@ -69,6 +71,7 @@ Route::middleware('auth')->group(function () {
             Route::get('/', [DebtController::class, 'index'])->name('index');
             Route::get('/{debt}', [DebtController::class, 'show'])->name('show');
             Route::post('/{debt}/pay', [DebtController::class, 'pay'])->name('pay');
+            Route::patch('/{debt}/due-date', [DebtController::class, 'updateDueDate'])->name('due-date');
         });
     });
 });

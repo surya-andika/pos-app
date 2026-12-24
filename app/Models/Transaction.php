@@ -49,10 +49,6 @@ class Transaction extends Model
         return self::PAYMENT_LABELS[$this->payment_method] ?? ucfirst((string) $this->payment_method);
     }
 
-    public function isWaiting(): bool   { return $this->queue_status === 'waiting'; }
-    public function isPaid(): bool      { return $this->queue_status === 'paid'; }
-    public function isCompleted(): bool { return $this->queue_status === 'completed'; }
-
     public function items(): HasMany
     {
         return $this->hasMany(TransactionItem::class);

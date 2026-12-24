@@ -26,11 +26,11 @@ Warna, huruf, dan sudut **hanya** diambil dari token. Jangan menulis kode warna 
 | `success`, `warning`, `danger` (+ `-soft`) | status: aman/lunas, perlu perhatian, habis/bahaya |
 
 - **Huruf:** Quicksand (disimpan di aplikasi sendiri, tetap jalan tanpa internet). Ukuran dasar 14 px.
-  Judul halaman `text-xl font-semibold`, judul kartu `text-base font-semibold`.
+  Judul halaman `text-2xl font-bold` (kelas `page-title`), judul kartu `text-base font-semibold`.
 - **Sudut:** `rounded-sm` (8 px) untuk label, `rounded-md` (12 px) untuk tombol dan isian, `rounded-lg` (18 px)
   untuk kartu, `rounded-full` untuk pil kategori (`pill`), pencarian di kasir, titik, dan inisial pengguna.
 - **Nama toko:** selalu dari `config('toko.nama')` (diatur di `.env`), jangan ditulis langsung di halaman.
-- **Menu samping:** ramping (ikon saja) di laptop, bisa dibentangkan.
+- **Menu samping:** ramping (ikon saja) di laptop, bisa dibentangkan lewat tombol bulat di tepi kanan atasnya.
 - **Angka:** nominal dan jumlah memakai kelas `money` atau berada di `.tbl` (angka rata kanan, lebar sama).
 
 ## 3. Komponen (kelas yang sudah tersedia)

@@ -13,7 +13,7 @@ class CheckoutRequest extends FormRequest
         return [
             'items'           => ['required', 'array', 'min:1'],
             'items.*.id'      => ['required', 'integer', 'exists:products,id'],
-            'items.*.qty'     => ['required', 'numeric', 'gt:0'],
+            'items.*.qty'     => ['required', 'numeric', 'decimal:0,2', 'gt:0'],
 
             'customer_name'   => ['nullable', 'string', 'max:100'],
             'customer_phone'  => ['nullable', 'string', 'max:20'],
@@ -31,7 +31,8 @@ class CheckoutRequest extends FormRequest
             'items.required'    => 'Keranjang tidak boleh kosong.',
             'items.*.id.exists' => 'Produk tidak ditemukan.',
             'items.*.qty.gt'    => 'Kuantitas harus lebih dari 0.',
-            'due_date.after'    => 'Tenggat utang harus setelah hari ini.',
+            'items.*.qty.decimal' => 'Jumlah barang paling banyak dua angka di belakang koma.',
+            'due_date.after'    => 'Tenggat piutang paling cepat besok.',
         ];
     }
 }

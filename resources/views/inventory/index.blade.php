@@ -5,9 +5,10 @@
 
 @section('content')
 @php
+    $adaPerkiraan = $products->contains(fn ($p) => $p->hasPrediction());
     $angka = fn ($n) => str_replace('.', ',', rtrim(rtrim(number_format((float) $n, 2, '.', ''), '0'), '.'));
 @endphp
-<div class="page">
+<div class="page" x-data="{ masuk: null }">
     <div class="page-head">
         <div>
             <h1 class="page-title">Stok Barang</h1>
@@ -20,10 +21,10 @@
     </div>
 
     @if (session('status'))
-        <div class="alert alert-success mb-5" role="status">{{ session('status') }}</div>
+        <div class="alert alert-success" role="status">{{ session('status') }}</div>
     @endif
 
-    <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4 mb-5">
+    <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4">
         <div class="stat">
             <div class="stat-label">Jumlah jenis barang</div>
             <div class="stat-value">{{ number_format($summary['total_products'], 0, ',', '.') }}</div>
@@ -39,7 +40,7 @@
         </div>
     </div>
 
-    <form method="GET" action="{{ route('inventory.index') }}" class="flex flex-wrap gap-2 mb-4">
+    <form method="GET" action="{{ route('inventory.index') }}" class="flex flex-wrap gap-2">
         <input type="search" name="q" value="{{ request('q') }}" placeholder="Cari nama atau kode barang" aria-label="Cari barang" class="input flex-1 min-w-[200px]">
         <select name="category" onchange="this.form.submit()" class="input w-auto" aria-label="Kategori">
             <option value="">Semua kategori</option>
@@ -65,7 +66,7 @@
                     <th>Kategori</th>
                     <th class="num">Harga jual</th>
                     <th class="num">Sisa stok</th>
-                    <th>Perkiraan habis</th>
+                    @if ($adaPerkiraan) <th>Perkiraan habis</th> @endif
                     <th>Keadaan</th>
                     <th class="text-right">Tindakan</th>
                 </tr>
@@ -94,6 +95,7 @@
                             <span class="font-semibold {{ $product->isLowStock() ? 'text-danger' : '' }}">{{ $angka($product->stock) }}</span>
                             <span class="text-xs text-subtle">{{ $product->unit }}</span>
                         </td>
+                        @if ($adaPerkiraan)
                         <td class="whitespace-nowrap">
                             @if ($product->hasPrediction())
                                 @php $sisaHari = max(0, (int) now()->startOfDay()->diffInDays(\Illuminate\Support\Carbon::parse($product->predicted_stockout_at)->startOfDay(), false)); @endphp
@@ -102,6 +104,7 @@
                                 <span class="text-xs text-subtle">Belum cukup data</span>
                             @endif
                         </td>
+                        @endif
                         <td>
                             @if ($product->isLowStock())
                                 <span class="badge badge-danger"><span class="badge-dot"></span>Menipis</span>
@@ -111,17 +114,10 @@
                         </td>
                         <td>
                             <div class="flex justify-end items-center gap-1">
-                                <details class="relative">
-                                    <summary class="list-none btn btn-ghost btn-icon btn-sm cursor-pointer hover:text-success" title="Catat stok masuk" aria-label="Catat stok masuk {{ $product->name }}">
-                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" d="M12 5v14M5 12h14"/></svg>
-                                    </summary>
-                                    <form method="POST" action="{{ route('inventory.restock', $product) }}" class="absolute right-0 mt-1 w-60 card shadow-lg p-3 z-20 flex flex-col gap-2">
-                                        @csrf
-                                        <label for="tambah-{{ $product->id }}" class="label">Jumlah masuk ({{ $product->unit }})</label>
-                                        <input type="number" id="tambah-{{ $product->id }}" name="quantity" step="{{ $product->unit_type === 'decimal' ? '0.1' : '1' }}" min="0.01" required class="input">
-                                        <button type="submit" class="btn btn-primary btn-sm">Simpan stok masuk</button>
-                                    </form>
-                                </details>
+                                <button type="button" class="btn btn-ghost btn-icon btn-sm hover:text-success" title="Catat stok masuk" aria-label="Catat stok masuk {{ $product->name }}"
+                                        @click="masuk = {{ \Illuminate\Support\Js::from(['nama' => $product->name, 'satuan' => $product->unit, 'sisa' => $angka($product->stock), 'langkah' => $product->unit_type === 'decimal' ? '0.01' : '1', 'url' => route('inventory.restock', $product)]) }}; setTimeout(() => $refs.jumlahMasuk.focus(), 50)">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" d="M12 5v14M5 12h14"/></svg>
+                                </button>
                                 <a href="{{ route('inventory.history', $product) }}" class="btn btn-ghost btn-icon btn-sm" title="Riwayat stok" aria-label="Riwayat stok {{ $product->name }}">
                                     <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                                 </a>
@@ -161,5 +157,25 @@
     @if (method_exists($products, 'links'))
         <div class="mt-4">{{ $products->withQueryString()->links() }}</div>
     @endif
+
+    <div x-show="masuk" x-cloak class="modal-backdrop" @keydown.escape.window="masuk = null">
+        <form method="POST" :action="masuk?.url" class="modal-panel sm:max-w-sm" @click.outside="masuk = null" role="dialog" aria-modal="true" aria-labelledby="judulMasuk">
+            @csrf
+            <div class="card-body flex flex-col gap-4">
+                <div>
+                    <h2 id="judulMasuk" class="card-title">Catat stok masuk</h2>
+                    <p class="text-sm text-muted mt-1"><b x-text="masuk?.nama"></b>, sisa sekarang <span x-text="masuk?.sisa + ' ' + masuk?.satuan"></span></p>
+                </div>
+                <div class="field">
+                    <label for="jumlahMasuk" class="label">Jumlah masuk (<span x-text="masuk?.satuan"></span>)</label>
+                    <input type="number" id="jumlahMasuk" x-ref="jumlahMasuk" name="quantity" :step="masuk?.langkah" :min="masuk?.langkah" required class="input">
+                </div>
+            </div>
+            <div class="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 px-5 py-4 border-t border-line">
+                <button type="button" @click="masuk = null" class="btn btn-secondary">Batal</button>
+                <button type="submit" class="btn btn-primary">Simpan stok masuk</button>
+            </div>
+        </form>
+    </div>
 </div>
 @endsection

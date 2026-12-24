@@ -82,6 +82,10 @@
     <div class="row"><span>Kembalian</span><span>Rp {{ number_format((float)$transaction->change_amount, 0, ',', '.') }}</span></div>
     @endif
 
+    @if($cicilan > 0)
+    <div class="row"><span>Cicilan masuk</span><span>Rp {{ number_format($cicilan, 0, ',', '.') }}</span></div>
+    @endif
+
     @if($debt > 0)
     <div class="row red"><span>Belum dibayar</span><span>Rp {{ number_format($debt, 0, ',', '.') }}</span></div>
     @endif

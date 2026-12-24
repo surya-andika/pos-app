@@ -28,7 +28,7 @@
     </div>
 
     {{-- Pemberitahuan singkat --}}
-    <div class="fixed top-4 right-4 left-4 sm:left-auto z-[100] flex flex-col items-end gap-2 pointer-events-none" aria-live="polite">
+    <div class="fixed inset-x-4 top-4 lg:top-auto lg:bottom-6 z-[100] flex flex-col items-center gap-2 pointer-events-none" aria-live="polite">
         <template x-for="toast in toasts" :key="toast.id">
             <div x-transition.opacity class="alert pointer-events-auto shadow-lg min-w-[260px] max-w-[360px] bg-surface"
                  :class="toast.type === 'error' ? 'alert-danger' : (toast.type === 'info' ? 'alert-info' : 'alert-success')">

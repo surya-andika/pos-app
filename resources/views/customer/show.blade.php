@@ -36,13 +36,13 @@
     </div>
 
     @if (session('status'))
-        <div class="alert alert-success mb-5" role="status">{{ session('status') }}</div>
+        <div class="alert alert-success" role="status">{{ session('status') }}</div>
     @endif
     @if (session('error'))
-        <div class="alert alert-danger mb-5" role="alert">{{ session('error') }}</div>
+        <div class="alert alert-danger" role="alert">{{ session('error') }}</div>
     @endif
 
-    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-5">
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <div class="stat">
             <div class="stat-label">Total belanja</div>
             <div class="stat-value money">{{ $rp($summary['total_spent']) }}</div>
@@ -62,7 +62,7 @@
     </div>
 
     {{-- Pilihan tampilan --}}
-    <div class="flex gap-1 border-b border-line mb-4" role="tablist">
+    <div class="flex gap-1 border-b border-line" role="tablist">
         <button type="button" role="tab" @click="tab = 'history'" :aria-selected="tab === 'history'"
                 class="px-3 py-2 -mb-px text-sm font-medium border-b-2"
                 :class="tab === 'history' ? 'border-brand text-brand' : 'border-transparent text-muted hover:text-ink'">Riwayat belanja</button>
@@ -111,7 +111,7 @@
                                     <span class="text-subtle">-</span>
                                 @endif
                             </td>
-                            <td class="text-right"><a href="{{ route('report.show', $trx) }}" class="btn btn-ghost btn-sm">Lihat nota</a></td>
+                            <td class="text-right"><a href="{{ route('report.show', $trx) }}" class="btn btn-secondary btn-sm">Lihat nota</a></td>
                         </tr>
                     @empty
                         <tr><td colspan="7"><p class="empty">Pelanggan ini belum pernah belanja.</p></td></tr>
@@ -149,7 +149,7 @@
                     </div>
                 </div>
                 <div class="flex flex-wrap gap-2 px-5 pb-4">
-                    <a href="{{ route('debt.show', $debt) }}" class="btn btn-ghost btn-sm">Lihat rincian</a>
+                    <a href="{{ route('debt.show', $debt) }}" class="btn btn-secondary btn-sm">Lihat rincian</a>
                     @if ($debt->status !== 'paid')
                         <button type="button" @click="showPay = !showPay" class="btn btn-secondary btn-sm" :aria-expanded="showPay">
                             <span x-text="showPay ? 'Tutup' : 'Terima pembayaran'"></span>

@@ -17,7 +17,7 @@
         </div>
     </div>
 
-    <div class="alert alert-info mb-5">
+    <div class="alert alert-info">
         <span>Stok barang ikut disesuaikan otomatis setelah perubahan disimpan.</span>
     </div>
 
@@ -35,8 +35,7 @@
                                     name: {{ json_encode($product->name) }},
                                     price: {{ (float) $product->price }},
                                     unit: {{ json_encode($product->unit) }},
-                                    unitType: {{ json_encode($product->unit_type) }},
-                                    stock: {{ (float) $product->stock }}
+                                    unit_type: {{ json_encode($product->unit_type) }}
                                 })"
                                 x-show="search === '' || {{ json_encode(strtolower($product->name)) }}.includes(search.toLowerCase())"
                                 class="text-left rounded-md border border-line px-3 py-2 hover:border-brand">
@@ -146,8 +145,7 @@
                 'name'      => $i->product_name,
                 'price'     => (float) $i->price,
                 'unit'      => $i->unit,
-                'unit_type' => 'integer',
-                'stock'     => 9999,
+                'unit_type' => $i->product->unit_type ?? 'integer',
                 'qty'       => (float) $i->quantity,
             ];
         })->values()->toArray();
@@ -169,7 +167,6 @@
 @push('scripts')
 <script>
 (function () {
-    const CSRF       = document.querySelector('meta[name="csrf-token"]').content;
     const UPDATE_URL = '{{ route("pos.update", $transaction) }}';
     const REDIRECT   = '{{ route("report.show", $transaction) }}';
 
@@ -187,7 +184,7 @@
     );
 
     document.addEventListener('alpine:init', () => {
-        Alpine.data('editNota', () => ({
+        Alpine.data('editNota', () => buatUbahNota({
             items:             JSON.parse(JSON.stringify(INITIAL_ITEMS)),
             search:            '',
             customerName:      document.getElementById('edit-initial-data').dataset.customerName,
@@ -197,116 +194,17 @@
             paidAmountDisplay: document.getElementById('edit-initial-data').dataset.paidAmountDisplay,
             note:              document.getElementById('edit-initial-data').dataset.note,
             processing:        false,
-            taxRate:           0.11,
 
-            get subtotal() { return this.items.reduce((s, i) => s + i.price * i.qty, 0); },
-            get tax()      { return Math.round(this.subtotal * this.taxRate * 100) / 100; },
-            get total()    { return Math.round((this.subtotal + this.tax) * 100) / 100; },
-
-            formatRupiah(n) {
-                return new Intl.NumberFormat('id-ID').format(Math.round(Number(n) || 0));
-            },
-            formatQty(q) {
-                return parseFloat(Number(q).toFixed(3)).toString();
-            },
-            clean(n) {
-                return Math.round((Number(n) + Number.EPSILON) * 1000) / 1000;
-            },
-
-            onPaidInput(e) {
-                const raw = e.target.value.replace(/\D/g, '');
-                if (!raw) { this.paidAmount = 0; this.paidAmountDisplay = ''; return; }
-                const num = parseInt(raw, 10);
-                this.paidAmount = num;
-                this.paidAmountDisplay = new Intl.NumberFormat('id-ID').format(num);
-                this.$nextTick(() => {
-                    e.target.setSelectionRange(e.target.value.length, e.target.value.length);
-                });
-            },
-
-            addItem(data) {
-                const id    = parseInt(data.id);
-                const found = this.items.find(i => i.id === id);
-                const step  = data.unitType === 'decimal' ? 0.5 : 1;
-                if (found) {
-                    found.qty = this.clean(found.qty + step);
-                } else {
-                    this.items.push({
-                        id,
-                        name:      data.name,
-                        price:     parseFloat(data.price),
-                        unit:      data.unit,
-                        unit_type: data.unitType,
-                        stock:     parseFloat(data.stock),
-                        qty:       data.unitType === 'decimal' ? 0.5 : 1,
-                    });
-                }
-            },
-            increment(item) {
-                const s = item.unit_type === 'decimal' ? 0.5 : 1;
-                item.qty = this.clean(item.qty + s);
-            },
-            decrement(item) {
-                const s = item.unit_type === 'decimal' ? 0.5 : 1;
-                const n = this.clean(item.qty - s);
-                if (n <= 0) { this.removeItem(item.id); return; }
-                item.qty = n;
-            },
-            updateQty(item, v) {
-                const q = parseFloat(v);
-                if (isNaN(q) || q <= 0) { this.removeItem(item.id); return; }
-                item.qty = this.clean(q);
-            },
-            removeItem(id) {
-                this.items = this.items.filter(i => i.id !== id);
-            },
-
-            async searchCustomer(q, suggestions, cb) {
-                if (!q || q.length < 2) { suggestions.length = 0; return; }
-                try {
-                    const res  = await fetch(
-                        '{{ route("customer.search") }}?q=' + encodeURIComponent(q),
-                        { headers: { Accept: 'application/json' } }
-                    );
-                    const data = await res.json();
-                    suggestions.splice(0, suggestions.length, ...data);
-                    cb();
-                } catch {}
+            addItem(p) {
+                this.tambahBarang({ ...p, price: INITIAL_ITEMS.find(i => i.id === p.id)?.price ?? p.price });
             },
 
             handleKeydown(e) {
                 if (e.key === 'Escape') window.history.back();
             },
 
-            async saveChanges() {
-                if (this.processing) return;
-                if (!this.items.length) { window.dispatchEvent(new CustomEvent('toast', { detail: { msg: 'Nota tidak boleh kosong. Tambahkan minimal satu barang.', type: 'error' } })); return; }
-                this.processing = true;
-                try {
-                    const res = await fetch(UPDATE_URL, {
-                        method:  'PUT',
-                        headers: {
-                            'Content-Type': 'application/json',
-                            'Accept':       'application/json',
-                            'X-CSRF-TOKEN': CSRF,
-                        },
-                        body: JSON.stringify({
-                            items:          this.items.map(i => ({ id: i.id, qty: i.qty })),
-                            customer_name:  this.customerName || null,
-                            customer_id:    this.customerId   || null,
-                            payment_method: this.paymentMethod,
-                            paid_amount:    this.paidAmount,
-                            note:           this.note         || null,
-                        }),
-                    });
-                    const data = await res.json();
-                    if (!res.ok || !data.success) throw new Error(data.message || 'Perubahan belum tersimpan. Coba lagi.');
-                    window.location.href = REDIRECT + '?edited=1';
-                } catch (err) {
-                    window.dispatchEvent(new CustomEvent('toast', { detail: { msg: err.message, type: 'error' } }));
-                } finally {
-                    this.processing = false;
-                }
+            saveChanges() {
+                this.kirimPerubahan(UPDATE_URL, () => { window.location.href = REDIRECT + '?edited=1'; });
             },
         }));
     });

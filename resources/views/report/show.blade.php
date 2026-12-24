@@ -10,7 +10,7 @@
 @endphp
 <div class="page max-w-5xl">
     @if (request('edited'))
-        <div class="alert alert-success mb-5" role="status">Perubahan nota tersimpan. Stok barang sudah disesuaikan.</div>
+        <div class="alert alert-success" role="status">Perubahan nota tersimpan. Stok barang sudah disesuaikan.</div>
     @endif
 
     <div class="page-head">

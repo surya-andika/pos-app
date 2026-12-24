@@ -11,7 +11,7 @@
 
     {{-- ===================== DAFTAR BARANG ===================== --}}
     <section class="flex-1 min-w-0 flex flex-col lg:h-screen">
-        <div class="px-4 sm:px-6 pt-5 pb-3 flex flex-col gap-4">
+        <div class="px-4 sm:px-6 lg:pl-8 pt-5 pb-3 flex flex-col gap-4">
             <div class="flex flex-wrap items-end justify-between gap-3">
                 <div>
                     <h1 class="text-[28px] font-bold leading-tight tracking-tight">{{ config('toko.nama') }}.</h1>
@@ -35,7 +35,7 @@
             </nav>
         </div>
 
-        <div class="flex-1 overflow-y-auto px-4 sm:px-6 py-5 pb-28 lg:pb-6 flex flex-col gap-5">
+        <div class="flex-1 overflow-y-auto px-4 sm:px-6 lg:pl-8 py-5 pb-28 lg:pb-6 flex flex-col gap-5">
             {{-- Pesanan yang sudah dibayar, barangnya sedang disiapkan --}}
             @if ($queue->count())
             <div class="card">
@@ -133,13 +133,13 @@
     <x-queue-modal :queue="$queue" :products="$allProducts" />
 
     {{-- ===================== PEMBAYARAN ===================== --}}
-    <div x-show="showModal" x-cloak class="modal-backdrop" @keydown.escape.window="showModal = false">
-        <div class="modal-panel" @click.outside="showModal = false" role="dialog" aria-modal="true" aria-labelledby="judulBayar">
+    <div x-show="showModal" x-cloak class="modal-backdrop" @keydown.escape.window="dismissModal()">
+        <div class="modal-panel" @click.outside="dismissModal()" role="dialog" aria-modal="true" aria-labelledby="judulBayar">
             <template x-if="!result">
                 <div>
                     <div class="card-header">
                         <h3 id="judulBayar" class="card-title">Pembayaran</h3>
-                        <button type="button" class="btn btn-ghost btn-icon btn-sm" @click="showModal = false" aria-label="Tutup">
+                        <button type="button" class="btn btn-ghost btn-icon btn-sm" @click="dismissModal()" aria-label="Tutup">
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" d="M6 6l12 12M18 6L6 18"/></svg>
                         </button>
                     </div>
@@ -192,9 +192,15 @@
                                        :class="paidAmount < total && !customerPhone.trim() ? 'input-error' : ''">
                             </div>
                         </div>
+
+                        <div x-show="paidAmount < total" x-cloak class="field">
+                            <label for="bayarTenggat" class="label">Tenggat bayar piutang <span class="text-subtle font-normal">(boleh kosong)</span></label>
+                            <input type="date" id="bayarTenggat" x-model="dueDate" min="{{ today()->addDay()->toDateString() }}" class="input">
+                            <p class="hint">Piutang ditandai "Lewat tenggat" kalau belum lunas sesudah tanggal ini.</p>
+                        </div>
                     </div>
                     <div class="flex gap-3 px-5 py-4 border-t border-line">
-                        <button type="button" @click="showModal = false" class="btn btn-secondary">Batal</button>
+                        <button type="button" @click="dismissModal()" class="btn btn-secondary">Batal</button>
                         <button type="button" @click="checkout()" class="btn btn-primary flex-1"
                                 :disabled="processing || (paidAmount < total && (!customerName.trim() || !customerPhone.trim()))">
                             <span x-text="processing ? 'Menyimpan...' : (paidAmount < total ? 'Simpan, sisanya jadi piutang' : 'Simpan transaksi')"></span>
@@ -240,7 +246,7 @@ async function completeQueue(id, invoice, btn) {
 }
 
 document.addEventListener('alpine:init', () => {
-    Alpine.data('posCart', () => ({
+    Alpine.data('posCart', () => buatNota({
         carts: [{
             id: 1,
             name: 'Antrean 1',
@@ -254,7 +260,6 @@ document.addEventListener('alpine:init', () => {
         editingCartIndex: null,
         editingName: '',
 
-        taxRate: 0.11,
         showModal: false, processing: false, result: null, cartOpen: false,
         paymentMethod: 'cash',
 
@@ -264,6 +269,7 @@ document.addEventListener('alpine:init', () => {
         customerId: null,
         paidAmount: 0,
         formattedPaidAmount: '',
+        dueDate: '',
 
         barcodeBuffer: '', barcodeTimer: null,
         currentTime: '',
@@ -291,13 +297,6 @@ document.addEventListener('alpine:init', () => {
         get activeCart() { return this.carts[this.activeCartIndex]; },
         get items()      { return this.activeCart ? this.activeCart.items : []; },
         set items(val)   { if (this.activeCart) this.activeCart.items = val; },
-
-        clean(n)          { return Math.round((Number(n) + Number.EPSILON) * 1000) / 1000; },
-        get subtotal()    { return this.items.reduce((s, i) => s + i.price * i.qty, 0); },
-        get tax()         { return this.subtotal * this.taxRate; },
-        get total()       { return this.subtotal + this.tax; },
-        formatRupiah(n)   { return new Intl.NumberFormat('id-ID').format(Math.round(Number(n) || 0)); },
-        formatQty(q)      { return parseFloat(Number(q).toFixed(3)).toString(); },
 
         beep() {
             try {
@@ -347,42 +346,15 @@ document.addEventListener('alpine:init', () => {
 
         addItem(data) {
             this.beep();
-            const id = parseInt(data.id); const stock = parseFloat(data.stock);
-            const isDecimal = data.unitType === 'decimal'; const stepAdd = isDecimal ? 0.5 : 1;
-            const found = this.items.find(i => i.id === id);
-            if (found) {
-                const next = this.clean(found.qty + stepAdd);
-                found.qty = next > stock ? stock : next;
-            } else {
-                this.items.push({ id, name: data.name, price: parseFloat(data.price), unit: data.unit, unit_type: data.unitType, stock, qty: isDecimal ? 0.5 : 1 });
-            }
+            this.tambahBarang({
+                id: parseInt(data.id), name: data.name, price: parseFloat(data.price),
+                unit: data.unit, unit_type: data.unitType, stock: parseFloat(data.stock),
+            });
             window.dispatchEvent(new CustomEvent('toast', { detail: { msg: `${data.name} ditambahkan`, type: 'success' } }));
         },
-        increment(item) { this.beep(); const step = item.unit_type === 'decimal' ? 0.5 : 1; item.qty = this.clean(item.qty + step) > item.stock ? item.stock : this.clean(item.qty + step); },
-        decrement(item) { const step = item.unit_type === 'decimal' ? 0.5 : 1; const next = this.clean(item.qty - step); if (next <= 0) { this.removeItem(item.id); return; } item.qty = next; },
-        updateQty(item, value) {
-            let q = parseFloat(value); if (isNaN(q) || q < 0) q = 0;
-            if (q > item.stock) { q = item.stock; window.dispatchEvent(new CustomEvent('toast', { detail: { msg: `Stok tinggal ${item.stock} ${item.unit}`, type: 'error' } })); }
-            item.qty = this.clean(q); if (item.qty === 0) this.removeItem(item.id);
-        },
-        openNumpad(item) {
-            const value = window.prompt(`Jumlah ${item.name} (maks. ${item.stock} ${item.unit})`, this.formatQty(item.qty));
-            if (value !== null) this.updateQty(item, value.replace(',', '.'));
-        },
-        removeItem(id) { this.items = this.items.filter(i => i.id !== id); },
+        increment(item) { this.beep(); this.aturJumlah(item, item.qty + this.langkah(item)); },
         clearCart()    { this.items = []; },
 
-        // FIX: sebelumnya dipanggil dari cart.blade.php tapi belum pernah didefinisikan,
-        // jadi autocomplete pelanggan di panel keranjang diam-diam tidak pernah bekerja.
-        async searchCustomer(q, suggestions, cb) {
-            if (!q || q.length < 2) { suggestions.length = 0; return; }
-            try {
-                const res  = await fetch('{{ route('customer.search') }}?q=' + encodeURIComponent(q), { headers: { Accept: 'application/json' } });
-                const data = await res.json();
-                suggestions.splice(0, suggestions.length, ...data);
-                cb();
-            } catch {}
-        },
         selectCustomer(s) {
             this.activeCart.customerName = s.name;
             this.activeCart.customerPhone = s.phone || '';
@@ -391,6 +363,7 @@ document.addEventListener('alpine:init', () => {
         },
 
         openCheckout() {
+            if (this.showModal) return;
             if (this.items.length === 0) {
                 window.dispatchEvent(new CustomEvent('toast', { detail: { msg: 'Keranjang masih kosong. Pilih barang dulu.', type: 'error' } }));
                 return;
@@ -400,12 +373,13 @@ document.addEventListener('alpine:init', () => {
             this.customerName = this.activeCart.customerName || '';
             this.customerPhone = this.activeCart.customerPhone || '';
             this.setPaidAmount(Math.round(this.total));
+            this.dueDate = '';
             this.cartOpen = false;
             this.showModal = true;
         },
 
         handleKeydown(e) {
-            if (e.key === 'Escape') { this.showModal = false; this.cartOpen = false; return; }
+            if (e.key === 'Escape') { this.cartOpen = false; return; }
             if (e.key === 'F2') { e.preventDefault(); this.openCheckout(); return; }
             if (e.key === '/' && e.target.tagName !== 'INPUT') { e.preventDefault(); document.getElementById('searchInput').focus(); return; }
             if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
@@ -436,6 +410,7 @@ document.addEventListener('alpine:init', () => {
                         customer_id:     this.customerId,
                         customer_name:   this.customerName || null,
                         customer_phone:  this.customerPhone || null,
+                        due_date:        this.paidAmount < this.total ? (this.dueDate || null) : null,
                         items: this.items.map(i => ({ id: i.id, qty: i.qty }))
                     }),
                 });
@@ -454,6 +429,12 @@ document.addEventListener('alpine:init', () => {
             }
         },
 
+        // Tutup jendela bayar. Setelah transaksi tersimpan, keranjangnya ikut dikosongkan supaya tidak terjual dua kali.
+        dismissModal() {
+            if (this.processing) return;
+            if (this.result) { this.closeModal(); return; }
+            this.showModal = false;
+        },
         closeModal() {
             this.showModal = false;
             this.result = null;
@@ -461,6 +442,7 @@ document.addEventListener('alpine:init', () => {
             this.customerName = '';
             this.customerPhone = '';
             this.customerId = null;
+            Object.assign(this.activeCart, { customerId: null, customerName: '', customerPhone: '', customerDebt: 0 });
         },
     }));
 });

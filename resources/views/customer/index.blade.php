@@ -17,10 +17,10 @@
     </div>
 
     @if (session('status'))
-        <div class="alert alert-success mb-5" role="status">{{ session('status') }}</div>
+        <div class="alert alert-success" role="status">{{ session('status') }}</div>
     @endif
 
-    <form method="GET" action="{{ route('customer.index') }}" class="flex flex-wrap gap-2 mb-4">
+    <form method="GET" action="{{ route('customer.index') }}" class="flex flex-wrap gap-2">
         <input type="search" name="q" value="{{ request('q') }}" placeholder="Cari nama atau nomor HP" aria-label="Cari pelanggan" class="input flex-1 min-w-[200px]">
         <button type="submit" class="btn btn-secondary">Cari</button>
         @if (request('q'))
@@ -60,7 +60,7 @@
                             @endif
                         </td>
                         <td class="text-right">
-                            <a href="{{ route('customer.show', $c) }}" class="btn btn-ghost btn-sm">Lihat rincian</a>
+                            <a href="{{ route('customer.show', $c) }}" class="btn btn-secondary btn-sm">Lihat rincian</a>
                         </td>
                     </tr>
                 @empty

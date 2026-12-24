@@ -17,7 +17,10 @@ class DebtController extends Controller
     public function index(Request $request): View
     {
         $debts = Debt::with('customer', 'transaction', 'createdBy')
-            ->when($request->filled('status'), fn ($q) =>
+            ->when($request->input('status') === 'overdue', fn ($q) =>
+                $q->overdue()->orderBy('due_date')  // yang paling lama lewat di atas
+            )
+            ->when($request->filled('status') && $request->input('status') !== 'overdue', fn ($q) =>
                 $q->where('status', $request->string('status'))
             )
             ->when(! $request->filled('status'), fn ($q) =>
@@ -36,10 +39,7 @@ class DebtController extends Controller
             'total_open'    => Debt::where('status', 'open')->sum('remaining_amount'),
             'total_partial' => Debt::where('status', 'partial')->sum('remaining_amount'),
             'total_active'  => Debt::whereIn('status', ['open', 'partial'])->sum('remaining_amount'),
-            'count_overdue' => Debt::whereIn('status', ['open', 'partial'])
-                                   ->whereNotNull('due_date')
-                                   ->whereDate('due_date', '<', now())
-                                   ->count(),
+            'count_overdue' => Debt::overdue()->count(),
         ];
 
         return view('debt.index', compact('debts', 'summary'));
@@ -86,6 +86,22 @@ class DebtController extends Controller
         return back()->with('status', $message);
     }
 
+    /** Isi, ganti, atau kosongkan tenggat piutang yang belum lunas. */
+    public function updateDueDate(Request $request, Debt $debt): RedirectResponse
+    {
+        abort_if($debt->status === 'paid', 403, 'Piutang ini sudah lunas.');
+
+        $data = $request->validate(
+            ['due_date' => ['present', 'nullable', 'date', 'after:today']],
+            ['due_date.after' => 'Tenggat piutang paling cepat besok.'],
+        );
+        $debt->update($data);
+
+        return back()->with('status', $debt->due_date
+            ? "Tenggat piutang disimpan: {$debt->due_date->translatedFormat('d M Y')}."
+            : 'Tenggat piutang dikosongkan.');
+    }
+
     /**
      * Lunasi semua utang satu pelanggan sekaligus.
      */
@@ -97,7 +113,8 @@ class DebtController extends Controller
         ]);
 
         DB::transaction(function () use ($request, $customer) {
-            $customer->activeDebts()->each(function (Debt $debt) use ($request) {
+            Customer::lockForUpdate()->find($customer->id);
+            $customer->activeDebts()->lockForUpdate()->get()->each(function (Debt $debt) use ($request) {
                 $debt->receivePayment(
                     amount:     (float) $debt->remaining_amount,
                     method:     $request->input('method'),

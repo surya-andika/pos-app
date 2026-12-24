@@ -18,7 +18,7 @@
     </div>
 
     @if ($errors->any())
-        <div class="alert alert-danger mb-5" role="alert">Ada isian yang perlu diperbaiki. Lihat tulisan merah di bawah.</div>
+        <div class="alert alert-danger" role="alert">Ada isian yang perlu diperbaiki. Lihat tulisan merah di bawah.</div>
     @endif
 
     <form method="POST" action="{{ route('inventory.store') }}" enctype="multipart/form-data" class="card">

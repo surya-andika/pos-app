@@ -25,10 +25,10 @@
     </div>
 
     @if (session('status'))
-        <div class="alert alert-success mb-5" role="status">{{ session('status') }}</div>
+        <div class="alert alert-success" role="status">{{ session('status') }}</div>
     @endif
     @if ($errors->any())
-        <div class="alert alert-danger mb-5" role="alert">{{ $errors->first() }}</div>
+        <div class="alert alert-danger" role="alert">{{ $errors->first() }}</div>
     @endif
 
     <div class="grid lg:grid-cols-3 gap-5">
@@ -75,7 +75,7 @@
                 <div class="card">
                     <div class="card-header">
                         <h2 class="card-title">Barang di nota {{ $debt->transaction->invoice_number }}</h2>
-                        <a href="{{ route('report.show', $debt->transaction) }}" class="btn btn-ghost btn-sm">Buka nota</a>
+                        <a href="{{ route('report.show', $debt->transaction) }}" class="btn btn-secondary btn-sm">Buka nota</a>
                     </div>
                     <div class="table-wrap border-0 rounded-none">
                         <table class="tbl">
@@ -102,6 +102,17 @@
                     <div class="card-header"><h2 class="card-title">Terima pembayaran</h2></div>
                     <div class="card-body">@include('debt._pay-form')</div>
                 </div>
+
+                <form method="POST" action="{{ route('debt.due-date', $debt) }}" class="card card-body flex flex-col gap-3">
+                    @csrf
+                    @method('PATCH')
+                    <div class="field">
+                        <label for="tenggat" class="label">Tenggat bayar <span class="text-subtle font-normal">(boleh kosong)</span></label>
+                        <input type="date" id="tenggat" name="due_date" value="{{ old('due_date', $debt->due_date?->toDateString()) }}" min="{{ today()->addDay()->toDateString() }}"
+                               class="input @error('due_date') input-error @enderror">
+                    </div>
+                    <button type="submit" class="btn btn-secondary">Simpan tenggat</button>
+                </form>
             @else
                 <div class="alert alert-success">
                     <span>Piutang ini sudah lunas pada {{ $debt->updated_at->translatedFormat('d M Y') }}.</span>
@@ -112,7 +123,11 @@
                 <div class="label mb-1">Pelanggan</div>
                 <div class="font-semibold">{{ $debt->customer->name }}</div>
                 <div class="text-sm text-muted">{{ $debt->customer->phone ?? 'Tanpa nomor HP' }}</div>
-                <a href="{{ route('customer.show', $debt->customer) }}" class="btn btn-secondary btn-sm mt-3">Lihat semua belanja dan piutangnya</a>
+                @if ($debt->customer->trashed())
+                    <p class="hint mt-1">Pelanggan ini sudah dihapus dari daftar.</p>
+                @else
+                    <a href="{{ route('customer.show', $debt->customer) }}" class="btn btn-secondary btn-sm mt-3">Lihat semua belanja dan piutangnya</a>
+                @endif
             </div>
         </div>
     </div>

@@ -55,9 +55,4 @@ class Customer extends Model
                 ->sum('total'),
         ]);
     }
-
-    public function hasDebt(): bool
-    {
-        return $this->total_debt > 0;
-    }
 }

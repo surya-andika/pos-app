@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Customer;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class CustomerController extends Controller
@@ -54,7 +55,7 @@ class CustomerController extends Controller
     {
         $data = $request->validate([
             'name'    => ['required', 'string', 'max:100'],
-            'phone'   => ['nullable', 'string', 'max:20', 'unique:customers,phone'],
+            'phone'   => ['nullable', 'string', 'max:20', Rule::unique('customers', 'phone')->withoutTrashed()],
             'address' => ['nullable', 'string', 'max:500'],
             'notes'   => ['nullable', 'string', 'max:500'],
         ]);
@@ -62,7 +63,14 @@ class CustomerController extends Controller
         // FIX: Simpan nama dengan format Title Case agar konsisten
         $data['name'] = $this->normalizeName($data['name']);
 
-        $customer = Customer::create($data);
+        // Nomor HP milik pelanggan yang pernah dihapus: pulihkan data lamanya.
+        $customer = empty($data['phone']) ? null : Customer::onlyTrashed()->firstWhere('phone', $data['phone']);
+        if ($customer) {
+            $customer->restore();
+            $customer->update($data);
+        } else {
+            $customer = Customer::create($data);
+        }
 
         if ($request->expectsJson()) {
             return response()->json(['success' => true, 'customer' => $customer]);
